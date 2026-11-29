@@ -3,6 +3,7 @@ package org.Cry_Legende.sHJobs.utils;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
+import org.bukkit.entity.Player;
 
 import java.util.Locale;
 
@@ -58,6 +59,21 @@ public final class SoundUtil {
         float volume = parts.length > next ? Float.parseFloat(parts[next]) : 1.0f;
         float pitch = parts.length > next + 1 ? Float.parseFloat(parts[next + 1]) : 1.0f;
         return new Spec(sound, volume, pitch);
+    }
+
+    /**
+     * Joue « SON[:volume[:hauteur]] » au joueur seul ; vide, « none » ou son inconnu = aucun son.
+     */
+    public static void play(Player player, String raw) {
+        if (player == null || raw == null || raw.isBlank() || raw.trim().equalsIgnoreCase("none")) return;
+        try {
+            Spec spec = parse(raw);
+            if (spec != null) {
+                player.playSound(player.getLocation(), spec.sound(), spec.volume(), spec.pitch());
+            }
+        } catch (NumberFormatException ignored) {
+            // volume ou hauteur illisibles dans la config : pas de son
+        }
     }
 
     private static boolean isNumber(String text) {

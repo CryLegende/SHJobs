@@ -409,7 +409,7 @@ menus:
         actions:
           click:
             - "[openmenu] shop_menu"
-            - "[sound] ENTITY_EXPERIENCE_ORB_PICKUP:1.0:1.5"
+            - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"
 
       retour_island:
           type: "STATIC"
@@ -422,6 +422,7 @@ menus:
           glowing: false
           actions:
             click:
+              - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"
               - "[command] dm open island_more"
 
 
@@ -563,3 +564,4 @@ menus:
         actions:
           click:
             - "[openmenu] main_jobs_menu"
+            - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"

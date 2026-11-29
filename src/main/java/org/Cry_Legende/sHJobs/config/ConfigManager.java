@@ -3,10 +3,12 @@ package org.Cry_Legende.sHJobs.config;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.utils.ActionLog;
+import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Player;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
@@ -38,6 +40,7 @@ public class ConfigManager {
 
     private String defaultXpFormula;
     private String levelUpSound;
+    private String levelUpMilestoneSound;
     private int defaultMaxLevel;
     private Map<JobType, String> jobSpecificXpFormulas;
     private Map<JobType, Integer> jobSpecificMaxLevels;
@@ -85,7 +88,8 @@ public class ConfigManager {
 
         defaultXpFormula = config.getString("experience.default_xp_formula", "1000 + %level% * 100"); // Exemple simple
         defaultMaxLevel = config.getInt("experience.default_max_level", 50);
-        levelUpSound = config.getString("general.level_up_sound", "ENTITY_PLAYER_LEVELUP");
+        levelUpSound = config.getString("general.level_up_sound", "ENTITY_PLAYER_LEVELUP:0.5:1.0");
+        levelUpMilestoneSound = config.getString("general.level_up_milestone_sound", "UI_TOAST_CHALLENGE_COMPLETE:0.5:1.0");
 
         jobSpecificXpFormulas = new HashMap<>();
         jobSpecificMaxLevels = new HashMap<>();
@@ -302,6 +306,18 @@ public class ConfigManager {
 
     public boolean mysqlUseSSL() {
         return mysqlUseSSL;
+    }
+
+    public String getLevelUpMilestoneSound() {
+        return levelUpMilestoneSound;
+    }
+
+    /**
+     * Joue au joueur le son « general.<cle> » de config.yml (format SON[:volume[:hauteur]], vide = aucun son).
+     * « fallback » sert si la clé manque du fichier.
+     */
+    public void playSound(Player player, String key, String fallback) {
+        SoundUtil.play(player, config.getString("general." + key, fallback));
     }
 
     public String getLevelUpSound() {

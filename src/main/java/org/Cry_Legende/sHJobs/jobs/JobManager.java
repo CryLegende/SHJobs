@@ -553,6 +553,7 @@ public class JobManager {
         if (playerData == null) return;
 
         boolean leveledUp = false;
+        boolean milestone = false;
         long rewardExp = dailyJob.getRewardExp();
         if (rewardExp > 0) {
             int levelBefore = playerData.getLevel(template.getJobType());
@@ -563,6 +564,7 @@ public class JobManager {
                 "%job_type%", template.getJobType().getDisplayName(),
                 "%amount%", String.valueOf(rewardExp));
             leveledUp = levelAfter > levelBefore;
+            milestone = leveledUp && reachedMilestone(template.getJobType(), levelBefore, levelAfter);
             if (leveledUp) {
                 plugin.getMessages().sendPlayerMessage(player, "rewards.level_up",
                     "%job_type%", template.getJobType().getDisplayName(),
@@ -591,8 +593,12 @@ public class JobManager {
             player.sendMessage(plugin.getMessages().colorize(message));
         }
         // Un niveau gagné remplace le son de fin de quête : un seul son par récompense.
-        SoundUtil.Spec levelUpSound = leveledUp ? SoundUtil.parse(plugin.getConfigManager().getLevelUpSound()) : null;
-        if (levelUpSound != null) {
+        // Un niveau qui est un palier important (level_tiers, niveau maximum) a son propre son.
+        String levelUpName = milestone ? plugin.getConfigManager().getLevelUpMilestoneSound() : plugin.getConfigManager().getLevelUpSound();
+        SoundUtil.Spec levelUpSound = leveledUp ? SoundUtil.parse(levelUpName) : null;
+        if (leveledUp && (levelUpName == null || levelUpName.isBlank() || levelUpName.trim().equalsIgnoreCase("none"))) {
+            // son de niveau vidé dans la config : aucun son, la fin de quête ne parle pas à sa place
+        } else if (levelUpSound != null) {
             player.playSound(player.getLocation(), levelUpSound.sound(), levelUpSound.volume(), levelUpSound.pitch());
         } else {
             template.getRewardSoundOnComplete().ifPresent(sound -> {
@@ -601,6 +607,23 @@ public class JobManager {
         }
 
         giveAllDailyCompletedBonus(player, playerData);
+    }
+
+    /**
+     * Vrai si un des niveaux gagnés est un palier (general.level_tiers) ou le niveau maximum du métier.
+     */
+    private boolean reachedMilestone(JobType jobType, int levelBefore, int levelAfter) {
+        int max = plugin.getConfigManager().getMaxLevel(jobType);
+        if (max > levelBefore && max <= levelAfter) {
+            return true;
+        }
+        for (double[] tier : levelTiers) {
+            int level = (int) tier[0];
+            if (level > levelBefore && level <= levelAfter) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

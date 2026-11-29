@@ -114,9 +114,17 @@ general:
   # Un article peut les remplacer : purchase_limit_per_day / sell_limit_per_day. Une revente = une unité de l'article.
   default_purchase_limit_per_day: 1
   default_sell_limit_per_day: 2
-  # Son joué au gain d'un niveau de métier, avec son message (messages.yml : rewards.level_up).
-  # Format : SON[:volume[:hauteur]]
-  level_up_sound: ENTITY_PLAYER_LEVELUP
+  # Sons (charte des sons SkyHand). Format : SON[:volume[:hauteur]], vide = aucun son. Chacun n'est joué qu'au joueur concerné.
+  # Niveau de métier gagné, avec son message (messages.yml : rewards.level_up). Il remplace le son de fin de quête.
+  level_up_sound: ENTITY_PLAYER_LEVELUP:0.5:1.0
+  # Niveau de métier gagné qui est un palier important : un niveau de level_tiers, ou le niveau maximum du métier.
+  level_up_milestone_sound: UI_TOAST_CHALLENGE_COMPLETE:0.5:1.0
+  # Achat dans la boutique des métiers.
+  shop_purchase_sound: ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2
+  # Revente à la boutique des métiers.
+  shop_sale_sound: ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2
+  # Achat ou revente refusé : pas assez de points, niveau trop bas, limite du jour atteinte, objet absent.
+  shop_refused_sound: ENTITY_VILLAGER_NO:0.6:1.0
   # Une quête par métier chaque jour : case 1 Bûcheron, 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur
   # (tirage pondéré par selection_weight parmi les quêtes du métier). false = 6 quêtes au hasard, tous métiers mêlés.
   one_job_per_type: true
@@ -263,7 +271,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 10
 
   bucheron_ecorcage:
@@ -286,7 +294,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 6
 
   # --- MINEUR ---
@@ -316,7 +324,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 7
 
   # --- AGRICULTEUR ---
@@ -337,7 +345,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 10
 
   # --- CHASSEUR ---
@@ -375,7 +383,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 10
 
   artisan_fonderie_fer:
@@ -394,7 +402,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 8
 
   # --- PECHEUR ---
@@ -414,7 +422,7 @@ job_templates:
       job_exp: 50
       job_points: 25
       message_on_complete: "&aBravo %player%! Tâche %job_name% terminée!"
-      sound_on_complete: "ENTITY_PLAYER_LEVELUP:1.0:1.0"
+      sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 10
 
 # --- Shop Items ---

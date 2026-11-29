@@ -6,6 +6,7 @@ import org.Cry_Legende.sHJobs.shop.DailyLimits;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.shop.ShopManager;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
+import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -256,6 +257,8 @@ public class ShopMenu extends CustomMenuHolder {
             if (menuToOpen.equalsIgnoreCase("main_jobs_menu")) {
                 plugin.getMenuManager().openJobsMenu(player);
             }
+        } else if (action.startsWith("[sound]")) {
+            SoundUtil.play(player, action.substring("[sound]".length()));
         }
     }
 

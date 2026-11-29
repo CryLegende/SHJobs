@@ -90,6 +90,7 @@ public class ShopManager {
 
         if (status == PurchaseStatus.NOT_ENOUGH_POINTS) {
             plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
+            refuse(player);
             return false;
         }
 
@@ -99,6 +100,7 @@ public class ShopManager {
                     "%required_level%", String.valueOf(item.getRequiredJobLevel()),
                     "%job_name%", requiredJob.getDisplayName())
             );
+            refuse(player);
             return false;
         }
 
@@ -134,6 +136,7 @@ public class ShopManager {
                     "%required_level%", String.valueOf(item.getRequiredJobLevel()),
                     "%job_name%", requiredJob.getDisplayName())
             );
+            refuse(player);
             return;
         }
 
@@ -143,6 +146,7 @@ public class ShopManager {
             plugin.getMessages().sendPlayerMessage(player, "shop.purchase_limit_reached",
                 "%item_name%", item.getDisplayName(),
                 "%limit%", String.valueOf(item.getPurchaseLimitPerDay()));
+            refuse(player);
             return;
         }
 
@@ -159,6 +163,7 @@ public class ShopManager {
 
         if (quantityToBuy <= 0) {
             plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
+            refuse(player);
             return;
         }
 
@@ -167,6 +172,7 @@ public class ShopManager {
             quantityToBuy = (int) (Integer.MAX_VALUE / Math.max(1L, unitCost));
             if (quantityToBuy <= 0) {
                 plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
+                refuse(player);
                 return;
             }
             totalCostLong = unitCost * (long) quantityToBuy;
@@ -175,6 +181,7 @@ public class ShopManager {
 
         if (currentPoints < totalCost) {
             plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(totalCost));
+            refuse(player);
             return;
         }
 
@@ -210,7 +217,7 @@ public class ShopManager {
                 "%cost%", String.valueOf(totalCost));
         }
 
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
+        plugin.getConfigManager().playSound(player, "shop_purchase_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
         // Rafraîchir le menu pour mettre à jour l'affichage
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
@@ -241,6 +248,7 @@ public class ShopManager {
 
         if (!shopItemEntry.isSellable()) {
             plugin.getMessages().sendPlayerMessage(player, "shop.not_sellable", "%item_name%", shopItemEntry.getDisplayName());
+            refuse(player);
             return;
         }
 
@@ -248,6 +256,7 @@ public class ShopManager {
         if (itemToSellOpt.isEmpty()) {
             plugin.getLogger().severe("Configuration error: Shop entry '" + shopItemEntry.getId() + "' refers to a non-existent custom item: '" + shopItemEntry.getSellItemId() + "'.");
             plugin.getMessages().sendPlayerMessage(player, "shop.sell_config_error");
+            refuse(player);
             return;
         }
 
@@ -275,10 +284,10 @@ public class ShopManager {
                 "%item_name%", soldItemName,
                 "%points%", String.valueOf(shopItemEntry.getSellPoints()));
 
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 1.0f, 1.0f);
+            plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
         } else {
             plugin.getMessages().sendPlayerMessage(player, "shop.item_not_found_for_sell", "%item_name%", shopItemEntry.getDisplayName());
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            refuse(player);
         }
 
         // Rafraîchir le menu pour mettre à jour le solde de points
@@ -296,6 +305,7 @@ public class ShopManager {
 
         if (!shopItemEntry.isSellable()) {
             plugin.getMessages().sendPlayerMessage(player, "shop.not_sellable", "%item_name%", shopItemEntry.getDisplayName());
+            refuse(player);
             return;
         }
 
@@ -303,6 +313,7 @@ public class ShopManager {
         if (itemToSellOpt.isEmpty()) {
             plugin.getLogger().severe("Configuration error: Shop entry '" + shopItemEntry.getId() + "' refers to a non-existent custom item: '" + shopItemEntry.getSellItemId() + "'.");
             plugin.getMessages().sendPlayerMessage(player, "shop.sell_config_error");
+            refuse(player);
             return;
         }
 
@@ -318,7 +329,7 @@ public class ShopManager {
         int sales = countMatching(player, itemToSell) / unitAmount;
         if (sales <= 0) {
             plugin.getMessages().sendPlayerMessage(player, "shop.item_not_found_for_sell", "%item_name%", shopItemEntry.getDisplayName());
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            refuse(player);
             return;
         }
         // Tout vendre s'arrête à la limite du jour : le reste reste dans l'inventaire
@@ -342,18 +353,23 @@ public class ShopManager {
             "%amount%", String.valueOf(sales * unitAmount),
             "%points%", String.valueOf(totalPoints));
 
-        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 1.0f, 1.0f);
+        plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
             plugin.getMenuManager().openShopMenu(player);
         }
     }
 
+    /** Achat ou revente refusé : le son de refus de la config. */
+    private void refuse(Player player) {
+        plugin.getConfigManager().playSound(player, "shop_refused_sound", "ENTITY_VILLAGER_NO:0.6:1.0");
+    }
+
     private void sendSellLimitReached(Player player, ShopItem shopItemEntry) {
         plugin.getMessages().sendPlayerMessage(player, "shop.sell_limit_reached",
             "%item_name%", shopItemEntry.getDisplayName(),
             "%limit%", String.valueOf(shopItemEntry.getSellLimitPerDay()));
-        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+        refuse(player);
     }
 
     /**
