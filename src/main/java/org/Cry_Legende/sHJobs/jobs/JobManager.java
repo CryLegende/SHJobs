@@ -483,25 +483,34 @@ public class JobManager {
     }
 
     /**
-     * Fait avancer un objectif d'une quête du jour après une action du joueur, puis lui dit où il en est : message
-     * d'objectif terminé, fin de quête avec le compte des quêtes du jour (et ses récompenses), ou barre d'action au
-     * passage d'un seuil (general.progress_actionbar). Rien d'autre à chaque action. Sûr depuis un fil de région.
+     * Fait avancer un objectif d'une quête du jour après une action du joueur, puis lui dit où il en est, une ligne au
+     * plus : fin de quête (titre du bloc de récompenses, avec le compte des quêtes du jour, puis les lignes de gain),
+     * objectif atteint d'une quête qui en a d'autres à finir, ou barre d'action au passage d'un seuil
+     * (general.progress_actionbar). Rien d'autre à chaque action. Sûr depuis un fil de région.
      *
      * @return vrai si cette action a terminé la quête
      */
     public boolean applyProgress(Player player, PlayerData playerData, DailyJob dailyJob, JobObjective objective, int amount) {
         DailyJob.Step step = dailyJob.addProgress(objective.getId(), amount);
-        if (step.objectiveCompleted()) {
-            plugin.getMessages().sendPlayerMessage(player, "jobs.objective_completed",
-                "%objective_name%", objective.getObjectiveDisplayName(),
-                "%job_name%", dailyJob.getTemplate().getDisplayName());
-        }
+        ConfigManager config = plugin.getConfigManager();
         if (step.jobCompleted()) {
             announceJobCompleted(player, playerData, dailyJob);
             giveJobCompletionRewards(player, dailyJob);
             return true;
         }
-        ConfigManager config = plugin.getConfigManager();
+        if (step.objectiveCompleted()) {
+            // Dernier objectif : c'est la fin de quête qui parle (rien ici si un autre fil vient de la finir)
+            int remaining = remainingObjectives(dailyJob);
+            if (remaining > 0) {
+                plugin.getMessages().sendPlayerMessage(player,
+                    remaining == 1 ? "jobs.objective_completed_one_left" : "jobs.objective_completed",
+                    "%job_type%", config.plainText(dailyJob.getTemplate().getJobType().getDisplayName()),
+                    "%job_name%", config.plainText(dailyJob.getTemplate().getDisplayName()),
+                    "%objective_name%", config.plainText(objective.getObjectiveDisplayName()),
+                    "%remaining%", String.valueOf(remaining));
+            }
+            return false;
+        }
         if (config.isProgressBarEnabled()) {
             int threshold = ProgressMilestones.crossed(step.before(), step.after(), step.required(),
                 config.getProgressBarThresholds(), config.getProgressBarMinAmount());
@@ -518,18 +527,29 @@ public class JobManager {
         return false;
     }
 
-    /** Message de fin de quête, suivi du compte des quêtes du jour terminées (jobs.job_completed_count). */
-    private void announceJobCompleted(Player player, PlayerData playerData, DailyJob dailyJob) {
-        int[] tally = dailyTally(playerData);
-        if (tally[1] <= 0) {
-            plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
-                "%job_name%", dailyJob.getTemplate().getDisplayName());
-            return;
+    /** Objectifs de la quête pas encore à leur total. */
+    private static int remainingObjectives(DailyJob dailyJob) {
+        int remaining = 0;
+        for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
+            if (!dailyJob.isObjectiveCompleted(objective.getId())) {
+                remaining++;
+            }
         }
-        plugin.getMessages().sendPlayerMessageWithTail(player, "jobs.job_completed", "jobs.job_completed_count",
-            "%job_name%", dailyJob.getTemplate().getDisplayName(),
-            "%done%", String.valueOf(tally[0]),
-            "%total%", String.valueOf(tally[1]));
+        return remaining;
+    }
+
+    /**
+     * Titre du bloc de fin de quête (jobs.job_completed) : métier, quête et compte des quêtes du jour terminées. Les
+     * lignes de gain (rewards.*) suivent, envoyées par giveJobCompletionRewards.
+     */
+    private void announceJobCompleted(Player player, PlayerData playerData, DailyJob dailyJob) {
+        ConfigManager config = plugin.getConfigManager();
+        int[] tally = dailyTally(playerData);
+        plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
+            "%job_type%", config.plainText(dailyJob.getTemplate().getJobType().getDisplayName()),
+            "%job_name%", config.plainText(dailyJob.getTemplate().getDisplayName()),
+            "%done%", String.valueOf(Math.max(1, tally[0])),
+            "%total%", String.valueOf(Math.max(Math.max(1, tally[0]), tally[1])));
     }
 
     /**

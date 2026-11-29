@@ -208,19 +208,6 @@ public class Messages {
         sendRaw(player, rawMessage, replacements);
     }
 
-    /**
-     * Message suivi, sur la même ligne, d'un complément (ex. le compte des quêtes du jour). Un complément vide dans
-     * messages.yml n'ajoute rien. Les remplacements valent pour les deux textes.
-     */
-    public void sendPlayerMessageWithTail(Player player, String path, String tailPath, String... replacements) {
-        String rawMessage = text(path);
-        if (rawMessage == null) {
-            rawMessage = ChatColor.RED + "Missing message: " + path;
-        }
-        String tail = text(tailPath);
-        sendRaw(player, tail == null || tail.isEmpty() ? rawMessage : rawMessage + tail, replacements);
-    }
-
     private void sendRaw(Player player, String rawMessage, String... replacements) {
         for (int i = 0; i < replacements.length; i += 2) {
             if (i + 1 < replacements.length) {

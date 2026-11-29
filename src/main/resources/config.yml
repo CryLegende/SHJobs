@@ -2,7 +2,7 @@
 #
 # Métiers des joueurs : jobs journaliers, niveaux d'XP et points de métier à dépenser dans la boutique.
 # Pendant le travail, une barre d'action brève montre la progression d'une quête du jour à 25, 50 et 75 %
-# (general.progress_actionbar) ; une quête finie donne le compte des quêtes du jour (« 3/6 quêtes du jour »).
+# (general.progress_actionbar) ; une quête finie tient en une ligne avec le compte des quêtes du jour (« 3/6 aujourd'hui »).
 # Les messages sont dans messages.yml, les menus dans menus.yml et les objets revendables dans custom_items.yml.
 #
 # Commandes :

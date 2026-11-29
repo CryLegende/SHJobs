@@ -128,11 +128,14 @@ menu:
 
 # --- Messages des Jobs ---
 jobs:
-  objective_completed: "&7&l« &a&lSH &8&l» &7Objectif terminé: &a%objective_name% &7(Job: &a%job_name%&7)"
-  job_completed: "&7&l« &a&lSH &8&l» &7Félicitations ! Vous avez terminé le job: &a%job_name% &7!"
-  # Ajouté à la fin de job_completed, sur la même ligne : quêtes du jour terminées (%done%) sur les quêtes du jour du
-  # joueur, tous métiers (%total%). Vide = rien.
-  job_completed_count: " &8(&6%done%&7/&6%total% &7quêtes du jour&8)"
+  # Objectif atteint d'une quête qui en a encore d'autres à finir (rien pour le dernier : la fin de quête suffit).
+  # %objective_name% objectif, %job_name% quête, %job_type% métier, %remaining% objectifs restants.
+  objective_completed: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, encore &a%remaining% &7pour finir &a%job_name%&7."
+  # Même chose quand il n'en reste plus qu'un.
+  objective_completed_one_left: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, plus qu'un pour finir &a%job_name%&7."
+  # Fin d'une quête du jour : titre du bloc de récompenses, suivi des lignes de gain (rewards.*).
+  # %job_type% métier, %job_name% quête, %done% quêtes du jour terminées sur %total% (tous métiers).
+  job_completed: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7quête du jour &a%job_name% &7terminée &8(&a%done%&7/&a%total% &7aujourd'hui&8)"
   # Barre d'action pendant le travail, au passage de chaque seuil d'un objectif (config.yml : general.progress_actionbar).
   # %job_type% métier, %job_name% quête, %objective_name% objectif (nom du menu), %progress%/%total%, %percent% seuil passé.
   # Vide = aucune barre.
@@ -147,12 +150,13 @@ jobs:
 
 # --- Messages des Récompenses ---
 rewards:
-  exp_gained: "&7&l« &a&lSH &8&l» &7Vous avez gagné &a%amount% XP &7pour le métier &a%job_type% &7!"
-  points_gained: "&6+%amount% JobsPoints &7(/jobs)"
+  # Lignes de gain sous le titre de fin de quête (jobs.job_completed)
+  exp_gained: "&8 • &e+%amount% XP de métier"
+  points_gained: "&8 • &6+%amount% JobsPoints &7(/jobs)"
   # Gain d'un niveau de métier (le dernier niveau atteint si plusieurs tombent d'un coup)
-  level_up: "&7&l« &a&lSH &8&l» &7Métier &a%job_type% &7: vous passez au &aniveau %level% &7!"
+  level_up: "&8 • &aNiveau %level% atteint &7(/jobs)"
   # Bonus quand les %count% quêtes du jour sont terminées (montant : general.all_daily_jobs_bonus_points)
-  all_daily_completed: "&7&l« &6&lSH &8&l» &7Les &6%count% quêtes &7du jour sont terminées &8• &6+%amount% JobsPoints &7(/jobs)"
+  all_daily_completed: "&7&l« &a&lSH &8&l» &aMétiers &8• &7les &a%count% quêtes &7du jour sont &aterminées &7!\n&8 • &6+%amount% JobsPoints &7(/jobs)"
 
 # --- Messages de la Boutique ---
 shop:
