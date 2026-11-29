@@ -1,6 +1,8 @@
 # SHJobs
 #
 # Métiers des joueurs : jobs journaliers, niveaux d'XP et points de métier à dépenser dans la boutique.
+# Pendant le travail, une barre d'action brève montre la progression d'une quête du jour à 25, 50 et 75 %
+# (general.progress_actionbar) ; une quête finie donne le compte des quêtes du jour (« 3/6 quêtes du jour »).
 # Les messages sont dans messages.yml, les menus dans menus.yml et les objets revendables dans custom_items.yml.
 #
 # Commandes :
@@ -125,6 +127,19 @@ general:
   shop_sale_sound: ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2
   # Achat ou revente refusé : pas assez de points, niveau trop bas, limite du jour atteinte, objet absent.
   shop_refused_sound: ENTITY_VILLAGER_NO:0.6:1.0
+  # Barre d'action pendant le travail : quand un objectif de quête du jour passe un seuil (en % de son total), le
+  # joueur voit sa progression au-dessus de sa barre d'objets (messages.yml : jobs.progress_actionbar). Une seule
+  # fois par seuil, jamais à chaque action, rien à 100 % (le message de fin de quête suffit).
+  progress_actionbar:
+    # false = aucune barre.
+    enabled: true
+    # Seuils en %, de 1 à 99. Liste vide = aucune barre.
+    thresholds:
+      - 25
+      - 50
+      - 75
+    # Pas de barre pour un objectif de moins de min_amount unités (palier compris).
+    min_amount: 4
   # Une quête par métier chaque jour : case 1 Bûcheron, 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur
   # (tirage pondéré par selection_weight parmi les quêtes du métier). false = 6 quêtes au hasard, tous métiers mêlés.
   one_job_per_type: true

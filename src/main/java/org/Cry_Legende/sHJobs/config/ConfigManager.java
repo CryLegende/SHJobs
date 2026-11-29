@@ -2,6 +2,7 @@ package org.Cry_Legende.sHJobs.config;
 
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
+import org.Cry_Legende.sHJobs.jobs.ProgressMilestones;
 import org.Cry_Legende.sHJobs.utils.ActionLog;
 import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.ChatColor;
@@ -42,6 +43,10 @@ public class ConfigManager {
     private String levelUpSound;
     private String levelUpMilestoneSound;
     private int defaultMaxLevel;
+    // general.progress_actionbar : barre d'action au passage des seuils d'un objectif de quête du jour
+    private volatile boolean progressBarEnabled = true;
+    private volatile int[] progressBarThresholds = {25, 50, 75};
+    private volatile int progressBarMinAmount = 4;
     private Map<JobType, String> jobSpecificXpFormulas;
     private Map<JobType, Integer> jobSpecificMaxLevels;
     private Map<JobType, Map<Integer, Long>> jobSpecificFixedExp;
@@ -90,6 +95,12 @@ public class ConfigManager {
         defaultMaxLevel = config.getInt("experience.default_max_level", 50);
         levelUpSound = config.getString("general.level_up_sound", "ENTITY_PLAYER_LEVELUP:0.5:1.0");
         levelUpMilestoneSound = config.getString("general.level_up_milestone_sound", "UI_TOAST_CHALLENGE_COMPLETE:0.5:1.0");
+
+        progressBarEnabled = config.getBoolean("general.progress_actionbar.enabled", true);
+        progressBarThresholds = config.isList("general.progress_actionbar.thresholds")
+            ? ProgressMilestones.sanitize(config.getIntegerList("general.progress_actionbar.thresholds"))
+            : new int[]{25, 50, 75};
+        progressBarMinAmount = Math.max(1, config.getInt("general.progress_actionbar.min_amount", 4));
 
         jobSpecificXpFormulas = new HashMap<>();
         jobSpecificMaxLevels = new HashMap<>();
@@ -318,6 +329,21 @@ public class ConfigManager {
      */
     public void playSound(Player player, String key, String fallback) {
         SoundUtil.play(player, config.getString("general." + key, fallback));
+    }
+
+    /** Barre d'action de progression active (general.progress_actionbar.enabled) et au moins un seuil. */
+    public boolean isProgressBarEnabled() {
+        return progressBarEnabled && progressBarThresholds.length > 0;
+    }
+
+    /** Seuils de la barre d'action, en %, triés (1 à 99). */
+    public int[] getProgressBarThresholds() {
+        return progressBarThresholds;
+    }
+
+    /** Total minimal d'un objectif pour avoir la barre d'action. */
+    public int getProgressBarMinAmount() {
+        return progressBarMinAmount;
     }
 
     public String getLevelUpSound() {

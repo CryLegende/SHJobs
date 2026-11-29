@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHJobs.jobs;
 
 import org.Cry_Legende.sHJobs.SHJobs;
+import org.Cry_Legende.sHJobs.config.ConfigManager;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.Bukkit;
@@ -16,7 +17,8 @@ public class JobManager {
 
     private final SHJobs plugin;
     private final Map<String, JobTemplate> jobTemplates;
-    private List<String> currentDailyJobTemplateIds;
+    // Remplacée en entier à la rotation : lue par les fils de région (progression) et par PlaceholderAPI
+    private volatile List<String> currentDailyJobTemplateIds;
     // Vrai si un modèle contient un objectif WALK (évite de suivre chaque déplacement pour rien)
     private volatile boolean walkObjectives;
     private final PlacedBlocks placedBlocks;
@@ -473,15 +475,80 @@ public class JobManager {
      */
     public void settleReachedGoals(Player player, PlayerData playerData) {
         for (DailyJob job : List.copyOf(playerData.getActiveDailyJobs().values())) {
-            if (job.isCompleted()) {
-                continue;
-            }
-            job.checkOverallCompletion();
-            if (job.isCompleted()) {
-                plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed", "%job_name%", job.getTemplate().getDisplayName());
+            if (job.checkOverallCompletion()) {
+                announceJobCompleted(player, playerData, job);
                 giveJobCompletionRewards(player, job);
             }
         }
+    }
+
+    /**
+     * Fait avancer un objectif d'une quête du jour après une action du joueur, puis lui dit où il en est : message
+     * d'objectif terminé, fin de quête avec le compte des quêtes du jour (et ses récompenses), ou barre d'action au
+     * passage d'un seuil (general.progress_actionbar). Rien d'autre à chaque action. Sûr depuis un fil de région.
+     *
+     * @return vrai si cette action a terminé la quête
+     */
+    public boolean applyProgress(Player player, PlayerData playerData, DailyJob dailyJob, JobObjective objective, int amount) {
+        DailyJob.Step step = dailyJob.addProgress(objective.getId(), amount);
+        if (step.objectiveCompleted()) {
+            plugin.getMessages().sendPlayerMessage(player, "jobs.objective_completed",
+                "%objective_name%", objective.getObjectiveDisplayName(),
+                "%job_name%", dailyJob.getTemplate().getDisplayName());
+        }
+        if (step.jobCompleted()) {
+            announceJobCompleted(player, playerData, dailyJob);
+            giveJobCompletionRewards(player, dailyJob);
+            return true;
+        }
+        ConfigManager config = plugin.getConfigManager();
+        if (config.isProgressBarEnabled()) {
+            int threshold = ProgressMilestones.crossed(step.before(), step.after(), step.required(),
+                config.getProgressBarThresholds(), config.getProgressBarMinAmount());
+            if (threshold > 0) {
+                plugin.getMessages().sendActionBar(player, "jobs.progress_actionbar",
+                    "%job_type%", config.plainText(dailyJob.getTemplate().getJobType().getDisplayName()),
+                    "%job_name%", config.plainText(dailyJob.getTemplate().getDisplayName()),
+                    "%objective_name%", config.plainText(objective.getObjectiveDisplayName()),
+                    "%progress%", String.valueOf(step.after()),
+                    "%total%", String.valueOf(step.required()),
+                    "%percent%", String.valueOf(threshold));
+            }
+        }
+        return false;
+    }
+
+    /** Message de fin de quête, suivi du compte des quêtes du jour terminées (jobs.job_completed_count). */
+    private void announceJobCompleted(Player player, PlayerData playerData, DailyJob dailyJob) {
+        int[] tally = dailyTally(playerData);
+        if (tally[1] <= 0) {
+            plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
+                "%job_name%", dailyJob.getTemplate().getDisplayName());
+            return;
+        }
+        plugin.getMessages().sendPlayerMessageWithTail(player, "jobs.job_completed", "jobs.job_completed_count",
+            "%job_name%", dailyJob.getTemplate().getDisplayName(),
+            "%done%", String.valueOf(tally[0]),
+            "%total%", String.valueOf(tally[1]));
+    }
+
+    /**
+     * Quêtes du jour du joueur, tous métiers : {terminées, total}. Une case compte quand le joueur y a sa quête (celle
+     * de la rotation ou son remplacement), comme pour le bonus des quêtes du jour.
+     */
+    public int[] dailyTally(PlayerData playerData) {
+        int done = 0;
+        int total = 0;
+        List<String> slots = currentDailyJobTemplateIds;
+        for (int i = 0; i < slots.size(); i++) {
+            Optional<DailyJob> job = dailyJobForSlot(playerData, i);
+            if (job.isEmpty()) continue;
+            total++;
+            if (job.get().isCompleted()) {
+                done++;
+            }
+        }
+        return new int[]{done, total};
     }
 
     /**

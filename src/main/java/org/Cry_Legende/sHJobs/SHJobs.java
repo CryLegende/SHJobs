@@ -87,6 +87,13 @@ public final class SHJobs extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        // Un chargement à chaud (plugman load) n'enregistre pas les permissions de plugin.yml : on les déclare ici
+        org.bukkit.plugin.PluginManager pluginManager = getServer().getPluginManager();
+        for (org.bukkit.permissions.Permission permission : getPluginMeta().getPermissions()) {
+            if (pluginManager.getPermission(permission.getName()) == null) {
+                pluginManager.addPermission(permission);
+            }
+        }
         serverThread = Thread.currentThread();
         instance = this;
         this.getLogger().fine("SHJobs is enabling...");

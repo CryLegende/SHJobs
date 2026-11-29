@@ -105,15 +105,7 @@ public class InventoryListener implements Listener {
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                 if (objective.getAction() == JobAction.SMELT && !dailyJob.isObjectiveCompleted(objective.getId())
                     && objective.checkSmeltCondition(smelted)) {
-                    if (dailyJob.incrementProgress(objective.getId(), amount)) {
-                        plugin.getMessages().sendPlayerMessage(player, "jobs.objective_completed",
-                            "%objective_name%", objective.getObjectiveDisplayName(),
-                            "%job_name%", dailyJob.getTemplate().getDisplayName());
-                    }
-                    if (dailyJob.isCompleted()) {
-                        plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
-                            "%job_name%", dailyJob.getTemplate().getDisplayName());
-                        plugin.getJobManager().giveJobCompletionRewards(player, dailyJob);
+                    if (plugin.getJobManager().applyProgress(player, playerData, dailyJob, objective, amount)) {
                         return; // la collection de jobs peut changer : on sort
                     }
                 }

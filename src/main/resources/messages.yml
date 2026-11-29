@@ -130,6 +130,13 @@ menu:
 jobs:
   objective_completed: "&7&l« &a&lSH &8&l» &7Objectif terminé: &a%objective_name% &7(Job: &a%job_name%&7)"
   job_completed: "&7&l« &a&lSH &8&l» &7Félicitations ! Vous avez terminé le job: &a%job_name% &7!"
+  # Ajouté à la fin de job_completed, sur la même ligne : quêtes du jour terminées (%done%) sur les quêtes du jour du
+  # joueur, tous métiers (%total%). Vide = rien.
+  job_completed_count: " &8(&6%done%&7/&6%total% &7quêtes du jour&8)"
+  # Barre d'action pendant le travail, au passage de chaque seuil d'un objectif (config.yml : general.progress_actionbar).
+  # %job_type% métier, %job_name% quête, %objective_name% objectif (nom du menu), %progress%/%total%, %percent% seuil passé.
+  # Vide = aucune barre.
+  progress_actionbar: "&6%job_type% &8· &7%objective_name% &6%progress%&7/&6%total%"
   status_completed: "&aTerminé"
   status_inprogress: "&eEn cours"
   status_completed_short: "&a✔"

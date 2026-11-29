@@ -53,7 +53,6 @@ public class JobProgressListener implements Listener {
             return; // Pas de données ou pas de jobs actifs
         }
 
-        boolean changed = false;
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue; // Job déjà complété
 
@@ -128,32 +127,12 @@ public class JobProgressListener implements Listener {
                             break;
                     }
 
-                    if (conditionMet) {
-                        if (dailyJob.incrementProgress(objective.getId(), amount)) {
-                            // L'objectif est complété
-                            plugin.getMessages().sendPlayerMessage(player, "jobs.objective_completed",
-                                "%objective_name%", objective.getObjectiveDisplayName(),
-                                "%job_name%", dailyJob.getTemplate().getDisplayName());
-                            // Le son/message de complétion du job entier est géré quand dailyJob.isCompleted() devient true.
-                        }
-                        changed = true;
-                        if (dailyJob.isCompleted()) {
-                            plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
-                                "%job_name%", dailyJob.getTemplate().getDisplayName());
-                            plugin.getJobManager().giveJobCompletionRewards(player, dailyJob);
-                            // Le job sera retiré de playerData.activeDailyJobs par giveJobCompletionRewards
-                            // Donc, pas besoin de le retirer ici pour éviter ConcurrentModificationException
-                            // Si on ne le retire pas, il faut un mécanisme pour ne pas redonner les récompenses.
-                            // Pour l'instant, giveJobCompletionRewards le retire.
-                            return; // Sortir tôt si un job est complété et retiré
-                        }
+                    // Une action termine au plus une quête : la liste des quêtes peut changer, on s'arrête là
+                    if (conditionMet && plugin.getJobManager().applyProgress(player, playerData, dailyJob, objective, amount)) {
+                        return;
                     }
                 }
             }
-        }
-        if (changed) {
-            // Si une progression a eu lieu, on pourrait vouloir mettre à jour un ActionBar ou un BossBar.
-            // Pour le lore du GUI, il sera mis à jour à la prochaine ouverture.
         }
     }
 
@@ -510,23 +489,13 @@ public class JobProgressListener implements Listener {
                     int currentProgressInt = dailyJob.getProgress(objective.getId());
                     double newTotalWalkedForObjective = currentProgressInt + distanceMoved;
 
-                    // On ne peut pas directement utiliser dailyJob.incrementProgress car il attend un int.
-                    // On doit gérer la conversion double -> int pour la progression stockée.
-                    // On stocke la progression en tant qu'entier (mètres arrondis).
+                    // La progression est stockée en entier (mètres arrondis) : on n'ajoute que les mètres entiers.
 
                     if ((int) newTotalWalkedForObjective > currentProgressInt) { // Si on a au moins marché 1m de plus
                         int amountToAdd = (int) newTotalWalkedForObjective - currentProgressInt;
 
-                        if (dailyJob.incrementProgress(objective.getId(), amountToAdd)) {
-                            plugin.getMessages().sendPlayerMessage(player, "jobs.objective_completed",
-                                "%objective_name%", objective.getObjectiveDisplayName(),
-                                "%job_name%", dailyJob.getTemplate().getDisplayName());
-                        }
-                        if (dailyJob.isCompleted()) {
-                            plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
-                                "%job_name%", dailyJob.getTemplate().getDisplayName());
-                            plugin.getJobManager().giveJobCompletionRewards(player, dailyJob);
-                            return; // Job complété et retiré
+                        if (plugin.getJobManager().applyProgress(player, playerData, dailyJob, objective, amountToAdd)) {
+                            return; // Job complété
                         }
                     }
                 }

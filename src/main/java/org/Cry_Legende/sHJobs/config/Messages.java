@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.config;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -10,6 +11,9 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -92,6 +96,11 @@ public class Messages {
         messagesConfig = new YamlConfiguration();
         try {
             messagesConfig.load(messagesFile);
+            // Une clé absente du fichier du serveur (texte ajouté dans une nouvelle version) prend le texte du jar
+            YamlConfiguration jarTexts = jarMessages();
+            if (jarTexts != null) {
+                messagesConfig.setDefaults(jarTexts);
+            }
             loaded = true;
             prefix = messagesConfig.getString("plugin_prefix", "&8[&6SHJobs&8] &r");
             plugin.getLogger().fine("messages.yml loaded successfully.");
@@ -100,6 +109,21 @@ public class Messages {
             loaded = false;
             prefix = ChatColor.translateAlternateColorCodes('&', "&8[&6SHJobs&8] &r"); // Fallback prefix
         }
+    }
+
+    private YamlConfiguration jarMessages() {
+        try (InputStream in = plugin.getResource("messages.yml")) {
+            return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not read the default messages.yml of the jar.", e);
+            return null;
+        }
+    }
+
+    /** Texte brut d'un message : fichier du serveur, sinon texte du jar, sinon texte de secours ; null si inconnu. */
+    private String text(String path) {
+        String message = messagesConfig.getString(path);
+        return message != null ? message : DEFAULTS.get(path);
     }
 
     public void reloadMessages() {
@@ -117,7 +141,7 @@ public class Messages {
         if (!loaded) {
             return ChatColor.RED + "Error: messages.yml not loaded. Message path: " + path;
         }
-        String message = messagesConfig.getString(path, DEFAULTS.get(path));
+        String message = text(path);
         if (message == null) {
             plugin.getLogger().warning("Missing message in messages.yml for path: " + path);
             return ChatColor.RED + "Missing message: " + path;
@@ -177,7 +201,27 @@ public class Messages {
 
     public void sendPlayerMessage(Player player, String path, String... replacements) {
         // Utiliser applyPlaceholders de MenuManager pour PAPI
-        String rawMessage = messagesConfig.getString(path, DEFAULTS.getOrDefault(path, ChatColor.RED + "Missing message: " + path));
+        String rawMessage = text(path);
+        if (rawMessage == null) {
+            rawMessage = ChatColor.RED + "Missing message: " + path;
+        }
+        sendRaw(player, rawMessage, replacements);
+    }
+
+    /**
+     * Message suivi, sur la même ligne, d'un complément (ex. le compte des quêtes du jour). Un complément vide dans
+     * messages.yml n'ajoute rien. Les remplacements valent pour les deux textes.
+     */
+    public void sendPlayerMessageWithTail(Player player, String path, String tailPath, String... replacements) {
+        String rawMessage = text(path);
+        if (rawMessage == null) {
+            rawMessage = ChatColor.RED + "Missing message: " + path;
+        }
+        String tail = text(tailPath);
+        sendRaw(player, tail == null || tail.isEmpty() ? rawMessage : rawMessage + tail, replacements);
+    }
+
+    private void sendRaw(Player player, String rawMessage, String... replacements) {
         for (int i = 0; i < replacements.length; i += 2) {
             if (i + 1 < replacements.length) {
                 rawMessage = rawMessage.replace(replacements[i], replacements[i + 1]);
@@ -185,6 +229,19 @@ public class Messages {
         }
         String processedMessage = plugin.getMenuManager().applyPlaceholders(rawMessage, player, null);
         player.sendMessage(colorize(prefix + processedMessage));
+    }
+
+    /** Barre d'action (au-dessus de la barre d'objets). Un texte vide dans messages.yml n'envoie rien. */
+    public void sendActionBar(Player player, String path, String... replacements) {
+        String rawMessage = text(path);
+        if (rawMessage == null || rawMessage.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            rawMessage = rawMessage.replace(replacements[i], replacements[i + 1]);
+        }
+        String processed = plugin.getMenuManager().applyPlaceholders(rawMessage, player, null);
+        player.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(colorize(processed)));
     }
 
     public String colorize(String text) {

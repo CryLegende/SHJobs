@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Quête du jour d'un joueur : progression par objectif et multiplicateur de palier.
@@ -11,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Le multiplicateur ({@code general.level_tiers}) est fixé à l'attribution de la quête, d'après le niveau du joueur
  * dans le métier : il multiplie le total de chaque objectif et l'XP de la récompense, jamais les points. Un joueur
  * qui monte de niveau dans la journée garde le palier de sa quête jusqu'à la rotation suivante.
+ * <p>
+ * Les actions d'un même joueur peuvent arriver sur plusieurs fils de région à la fois : un ajout est atomique par
+ * objectif et la quête ne passe terminée qu'une fois, pour un seul de ces fils.
  */
 public class DailyJob {
 
@@ -18,7 +22,18 @@ public class DailyJob {
     // La clé est l'ID de l'objectif (JobObjective.getId()), la valeur est la progression actuelle.
     private final Map<String, Integer> objectiveProgress;
     private final double scale;
-    private volatile boolean completed; // Si tous les objectifs sont atteints
+    private final AtomicBoolean completed; // Si tous les objectifs sont atteints
+
+    /**
+     * Résultat d'un ajout à un objectif : progression avant et après (bornée au total), total de l'objectif, et vrai
+     * si cet ajout a terminé la quête (un seul ajout le voit).
+     */
+    public record Step(int before, int after, int required, boolean jobCompleted) {
+        /** L'objectif vient d'atteindre son total avec cet ajout. */
+        public boolean objectiveCompleted() {
+            return before < required && after >= required;
+        }
+    }
 
     public DailyJob(JobTemplate template) {
         this(template, 1.0);
@@ -28,7 +43,7 @@ public class DailyJob {
         this.template = Objects.requireNonNull(template, "JobTemplate cannot be null for a DailyJob");
         this.objectiveProgress = new ConcurrentHashMap<>();
         this.scale = sane(scale);
-        this.completed = false;
+        this.completed = new AtomicBoolean(false);
         for (JobObjective objective : template.getObjectives()) {
             this.objectiveProgress.put(objective.getId(), 0);
         }
@@ -39,7 +54,7 @@ public class DailyJob {
         this.template = template;
         this.objectiveProgress = new ConcurrentHashMap<>(objectiveProgress != null ? objectiveProgress : Map.of());
         this.scale = sane(scale == null ? 1.0 : scale);
-        this.completed = completed;
+        this.completed = new AtomicBoolean(completed);
     }
 
     private static double sane(double scale) {
@@ -85,26 +100,25 @@ public class DailyJob {
     }
 
     /**
-     * Incrémente la progression pour un objectif spécifique.
-     *
-     * @return true si l'objectif est maintenant complété, false sinon.
+     * Ajoute à la progression d'un objectif, sans dépasser son total. Atomique : deux ajouts simultanés (deux fils
+     * de région) se suivent, chacun voit sa propre progression d'avant et d'après.
      */
-    public boolean incrementProgress(String objectiveId, int amount) {
-        if (completed) return true; // Job déjà complété
-
+    public Step addProgress(String objectiveId, int amount) {
         JobObjective objective = template.getObjectiveById(objectiveId)
             .orElseThrow(() -> new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId()));
-
         int required = getRequired(objective);
-        int currentProgress = objectiveProgress.getOrDefault(objectiveId, 0);
-        int newProgress = Math.min(currentProgress + amount, required); // Ne pas dépasser le total requis
-        objectiveProgress.put(objectiveId, newProgress);
-
-        if (newProgress >= required) {
-            checkOverallCompletion();
-            return true;
+        if (completed.get()) {
+            int progress = getProgress(objectiveId);
+            return new Step(progress, progress, required, false);
         }
-        return false;
+        int[] before = new int[1];
+        int after = objectiveProgress.compute(objectiveId, (id, current) -> {
+            int now = current == null ? 0 : current;
+            before[0] = now;
+            return Math.min(now + amount, required); // Ne pas dépasser le total requis
+        });
+        boolean jobCompleted = after >= required && checkOverallCompletion();
+        return new Step(before[0], after, required, jobCompleted);
     }
 
     /** Définit la progression pour un objectif spécifique. */
@@ -112,8 +126,8 @@ public class DailyJob {
         JobObjective objective = template.getObjectiveById(objectiveId)
             .orElseThrow(() -> new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId()));
         int required = getRequired(objective);
-        if (completed && progress < required) {
-            completed = false;
+        if (progress < required) {
+            completed.set(false);
         }
         int newProgress = Math.max(0, Math.min(progress, required));
         objectiveProgress.put(objectiveId, newProgress);
@@ -127,19 +141,22 @@ public class DailyJob {
     }
 
     public boolean isCompleted() {
-        return completed;
+        return completed.get();
     }
 
-    /** Vérifie si tous les objectifs du job sont atteints et met à jour le statut {@code completed}. */
-    public void checkOverallCompletion() {
-        if (completed) return;
+    /**
+     * Passe la quête terminée si tous ses objectifs sont atteints.
+     *
+     * @return vrai seulement pour l'appel qui vient de la terminer (faux si elle l'était déjà ou ne l'est pas)
+     */
+    public boolean checkOverallCompletion() {
+        if (completed.get()) return false;
         for (JobObjective objective : template.getObjectives()) {
             if (getProgress(objective.getId()) < getRequired(objective)) {
-                this.completed = false;
-                return;
+                return false;
             }
         }
-        this.completed = true;
+        return completed.compareAndSet(false, true);
     }
 
     /** Réinitialise la progression de tous les objectifs de ce job. */
@@ -147,7 +164,7 @@ public class DailyJob {
         for (JobObjective objective : template.getObjectives()) {
             this.objectiveProgress.put(objective.getId(), 0);
         }
-        this.completed = false;
+        this.completed.set(false);
     }
 
     public String getFormattedProgress(String objectiveId) {
