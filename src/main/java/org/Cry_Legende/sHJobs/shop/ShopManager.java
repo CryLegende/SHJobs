@@ -229,7 +229,7 @@ public class ShopManager {
      * Remet les objets achetés dans l'inventaire du joueur ; ce qui ne rentre pas tombe à ses pieds.
      * <p>
      * Pas de commande /give vanilla pour cela : elle fait apparaître un objet fantôme dans le chunk, qu'un collecteur
-     * de chunk AdvancedChests range pour de vrai dans son coffre, en plus de l'exemplaire de l'inventaire.
+     * de chunk pourrait ranger pour de vrai dans son coffre, en plus de l'exemplaire de l'inventaire.
      */
     private void giveItems(Player player, List<ItemStack> items) {
         for (ItemStack stack : items) {
