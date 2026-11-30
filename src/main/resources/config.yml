@@ -192,7 +192,7 @@ experience:
   # XP d'une étape précise pour tous les métiers (niveau visé: XP de l'étape), avant la formule. Un exp_per_level
   # d'un métier (plus bas) passe avant. Baisser une étape donne tout de suite aux joueurs les niveaux que leur XP
   # permet déjà (à la connexion ou au /shjobs reload), jamais un niveau en moins.
-  # Exemple : une quête (50 XP) pour le niveau 2, trois pour le niveau 3, puis comme avant dès le niveau 4.
+  # Exemple : une quête (50 XP) pour le niveau 2, trois pour le niveau 3, puis la formule dès le niveau 4.
   # default_exp_per_level:
   #   2: 50
   #   4: 150
