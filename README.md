@@ -38,13 +38,11 @@ Utilisé sur : **Opale**.
 ## Dépendances
 
 - Obligatoires : `PlaceholderAPI`
-- Optionnelle : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console)
-- Optionnelle : `SHNetwork` (plusieurs serveurs de jeu, voir plus bas)
-- Optionnelle : `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex)
+- Optionnelles : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console), `SHNetwork` (plusieurs serveurs de jeu, voir plus bas), `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex)
 
 ## Plusieurs serveurs de jeu
 
-Sans SHNetwork, le plugin tourne comme avant : stockage de `database.type`, rotation du jour dans `shjobs_server_state.yml`, limites de la boutique dans `daily_limits.yml`.
+Sans SHNetwork, le plugin tourne seul : stockage de `database.type`, rotation du jour dans `shjobs_server_state.yml`, limites de la boutique dans `daily_limits.yml`.
 
 Avec SHNetwork (et `reseau.actif: true`, par défaut), tout est partagé dans la base MariaDB du bloc `reseau.base-de-donnees` (`database.type` est alors ignoré) :
 
@@ -91,13 +89,25 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `shjobs.use` | Ouvrir le menu des métiers (`/jobs`). | `true` |
 | `shjobs.shop` | Ouvrir la boutique avec `/jobs shop`. | `op` |
 | `shjobs.admin` | Toute l'administration (parent de toutes les permissions `shjobs.admin.*`). | `op` |
-| `shjobs.admin.reload`, `.list`, `.playerinfo`, `.resetdaily`, `.resetlimits`, `.import` | Les sous-commandes du même nom. | `op` |
-| `shjobs.admin.exp.give`, `.exp.remove`, `.exp.set` | `exp give`, `remove`, `set`. | `op` |
-| `shjobs.admin.level.set` | `level set`. | `op` |
-| `shjobs.admin.points.give`, `.points.remove`, `.points.set` | `points give`, `remove`, `set`. | `op` |
-| `shjobs.admin.job.change` | `job change`. | `op` |
-| `shjobs.admin.shop.changeitem` | `shopitem change`. | `op` |
-| `shjobs.admin.customitem`, `.customitem.save`, `.customitem.list`, `.customitem.give` | `customitem` et ses actions. | `op` |
+| `shjobs.admin.reload` | `/shjobs reload`. | `op` |
+| `shjobs.admin.list` | `/shjobs list`. | `op` |
+| `shjobs.admin.exp.give` | `/shjobs exp give`. | `op` |
+| `shjobs.admin.exp.remove` | `/shjobs exp remove`. | `op` |
+| `shjobs.admin.exp.set` | `/shjobs exp set`. | `op` |
+| `shjobs.admin.level.set` | `/shjobs level set`. | `op` |
+| `shjobs.admin.points.give` | `/shjobs points give`. | `op` |
+| `shjobs.admin.points.remove` | `/shjobs points remove`. | `op` |
+| `shjobs.admin.points.set` | `/shjobs points set`. | `op` |
+| `shjobs.admin.playerinfo` | `/shjobs playerinfo`. | `op` |
+| `shjobs.admin.job.change` | `/shjobs job change`. | `op` |
+| `shjobs.admin.shop.changeitem` | `/shjobs shopitem change`. | `op` |
+| `shjobs.admin.resetdaily` | `/shjobs resetdaily`. | `op` |
+| `shjobs.admin.resetlimits` | `/shjobs resetlimits`. | `op` |
+| `shjobs.admin.import` | `/shjobs import`. | `op` |
+| `shjobs.admin.customitem` | Entrée de `/shjobs customitem` (chaque action a sa permission). | `op` |
+| `shjobs.admin.customitem.save` | `/shjobs customitem save`. | `op` |
+| `shjobs.admin.customitem.list` | `/shjobs customitem list`. | `op` |
+| `shjobs.admin.customitem.give` | `/shjobs customitem give`. | `op` |
 
 ## Configuration
 
