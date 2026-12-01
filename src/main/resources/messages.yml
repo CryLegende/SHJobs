@@ -23,6 +23,8 @@ common:
 admin:
   # %subs% : les sous-commandes que l'expéditeur peut utiliser
   usage: "&7&l« &e&lSH &8&l» &7Utilisation : &e/shjobs &7<&e%subs%&7>."
+  # Placé entre deux sous-commandes dans %subs%
+  usage_separator: "&7|&e"
   reloaded: "&7&l« &a&lSH &8&l» &7Configuration de SHJobs rechargée &aavec succès&7."
   # %file% : fichier en erreur, %error% : première ligne de l'erreur
   reload_failed: "&7&l« &c&lSH &8&l» &7Rechargement annulé, erreur dans &c%file% &7: &c%error%&7. L'ancienne configuration reste active."
@@ -90,6 +92,8 @@ admin:
     jobs_header: "&7&l« &e&lSH &8&l» &7Jobs disponibles (&e%count%&7) :"
     shop_header: "&7&l« &e&lSH &8&l» &7Articles de la boutique (&e%count%&7) :"
     ids_line: "&8• &7%ids%"
+    # Placé entre deux ids dans %ids% (huit ids par ligne)
+    ids_separator: "&8, &7"
   customitem:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs customitem <save <ID>|list|give <ID> [joueur]>"
     list:
@@ -140,6 +144,9 @@ jobs:
   # %job_type% métier, %job_name% quête, %objective_name% objectif (nom du menu), %progress%/%total%, %percent% seuil passé.
   # Vide = aucune barre.
   progress_actionbar: "&6%job_type% &8· &7%objective_name% &6%progress%&7/&6%total%"
+  # Couleur du nombre fait d'un objectif (%obj_progress%) dans le menu des métiers : objectif atteint, en cours.
+  objective_color_done: "&a"
+  objective_color_in_progress: "&e"
   status_completed: "&aTerminé"
   status_inprogress: "&eEn cours"
   status_completed_short: "&a✔"
@@ -193,3 +200,10 @@ general:
 papi:
   job_not_available: "&eN/A"
   job_not_loaded: "&eChargement..."
+  # Rang du classement sans joueur (%shjobs_leaderboard_<métier>_<rang>_...%).
+  leaderboard_empty: "---"
+  # %shjobs_player_rank_<métier>% : classement pas encore calculé, joueur absent du classement.
+  rank_calculating: "&7Calcul..."
+  rank_unranked: "&7Non classé"
+  # %shjobs_player_job_daily_<slot>_progress% d'une quête terminée.
+  daily_completed: "Terminé"

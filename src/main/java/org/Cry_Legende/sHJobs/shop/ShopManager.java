@@ -151,7 +151,7 @@ public class ShopManager {
         }
 
         // Limite de sécurité pour éviter des boucles de commandes trop volumineuses
-        int maxRequested = Math.min(Math.min(requestedQuantity, 64), purchasesLeft);
+        int maxRequested = Math.min(Math.min(requestedQuantity, plugin.getConfigManager().getShiftPurchaseQuantity()), purchasesLeft);
         long unitCost = item.getCost();
         long currentPoints = playerData.getJobPoints();
 

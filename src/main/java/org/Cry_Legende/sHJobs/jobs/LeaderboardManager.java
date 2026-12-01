@@ -31,8 +31,8 @@ public class LeaderboardManager {
         if (updateTask != null && !updateTask.isCancelled()) {
             updateTask.cancel();
         }
-        // Met à jour les classements toutes les 5 minutes (6000 ticks) après un démarrage initial
-        long updateInterval = 20L * 60 * 5; // 5 minutes en ticks
+        // Met à jour les classements toutes les general.leaderboard_update_minutes après un démarrage initial
+        long updateInterval = 20L * 60 * plugin.getConfigManager().getLeaderboardUpdateMinutes();
         this.updateTask = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::updateAllLeaderboards, 20L, updateInterval);
     }
 

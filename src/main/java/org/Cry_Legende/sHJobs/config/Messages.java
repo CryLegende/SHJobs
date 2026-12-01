@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHJobs.config;
 
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.Cry_Legende.sHJobs.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -11,9 +12,6 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -93,37 +91,35 @@ public class Messages {
     }
 
     public void loadMessages() {
-        messagesConfig = new YamlConfiguration();
         try {
-            messagesConfig.load(messagesFile);
-            // Une clé absente du fichier du serveur (texte ajouté dans une nouvelle version) prend le texte du jar
-            YamlConfiguration jarTexts = jarMessages();
-            if (jarTexts != null) {
-                messagesConfig.setDefaults(jarTexts);
-            }
+            // Les textes ajoutés au jar par une nouvelle version sont recopiés dans le fichier du serveur ; une clé
+            // encore absente prend le texte du jar
+            messagesConfig = FichierConfig.charger(plugin, "messages.yml");
             loaded = true;
-            prefix = messagesConfig.getString("plugin_prefix", "&8[&6SHJobs&8] &r");
+            String filePrefix = messagesConfig.getString("plugin_prefix");
+            prefix = filePrefix != null ? filePrefix : "";
             plugin.getLogger().fine("messages.yml loaded successfully.");
         } catch (IOException | InvalidConfigurationException e) {
             plugin.getLogger().log(Level.SEVERE, "Could not load messages.yml!", e);
+            messagesConfig = new YamlConfiguration();
             loaded = false;
             prefix = ChatColor.translateAlternateColorCodes('&', "&8[&6SHJobs&8] &r"); // Fallback prefix
         }
     }
 
-    private YamlConfiguration jarMessages() {
-        try (InputStream in = plugin.getResource("messages.yml")) {
-            return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not read the default messages.yml of the jar.", e);
-            return null;
-        }
-    }
-
     /** Texte brut d'un message : fichier du serveur, sinon texte du jar, sinon texte de secours ; null si inconnu. */
     private String text(String path) {
-        String message = messagesConfig.getString(path);
+        String message = messagesConfig == null ? null : messagesConfig.getString(path);
         return message != null ? message : DEFAULTS.get(path);
+    }
+
+    /**
+     * Texte brut d'un message, codes &amp; laissés tels quels : pour un morceau inséré dans un autre texte (séparateur,
+     * couleur) ou rendu tel quel à PlaceholderAPI. Vide si la clé est inconnue.
+     */
+    public String getRawMessage(String path) {
+        String message = text(path);
+        return message != null ? message : "";
     }
 
     public void reloadMessages() {

@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.gui;
 
+import org.Cry_Legende.sHJobs.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.config.MenuConfig;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
@@ -113,11 +114,8 @@ public class MenuManager {
         }
 
         String materialName = itemSection.getString("material", "STONE");
-        Material material;
-        try {
-            material = Material.valueOf(materialName.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("[MenuManager] Invalid material '" + materialName + "' in menu item config: " + itemSection.getCurrentPath() + ". Defaulting to BARRIER.");
+        Material material = NomsJeu.materiau(materialName, plugin.getLogger(), "menus.yml " + itemSection.getCurrentPath() + ".material");
+        if (material == null) {
             material = Material.BARRIER;
         }
 

@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.shop;
 
+import org.Cry_Legende.sHJobs.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.bukkit.Bukkit;
@@ -140,10 +141,8 @@ public class ShopItem {
                 plugin.getLogger().warning("ShopItem '" + id + "' is missing 'material'. Skipping.");
                 return Optional.empty();
             }
-            Material material;
-            try {
-                material = Material.valueOf(materialName.toUpperCase());
-            } catch (IllegalArgumentException e) {
+            Material material = NomsJeu.materiau(materialName, plugin.getLogger(), "config.yml shop_items." + id + ".material");
+            if (material == null) {
                 plugin.getLogger().warning("ShopItem '" + id + "' has invalid 'material': " + materialName + ". Skipping.");
                 return Optional.empty();
             }

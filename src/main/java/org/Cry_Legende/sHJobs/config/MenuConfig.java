@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.config;
 
+import org.Cry_Legende.sHJobs.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -37,13 +38,17 @@ public class MenuConfig {
     }
 
     public void loadMenuConfig() {
-        menuConfiguration = new YamlConfiguration();
         try {
-            menuConfiguration.load(menuConfigFile);
+            // Options nouvelles du jar ajoutées au fichier du serveur, jamais les objets des menus (menus.*.items)
+            YamlConfiguration lu = FichierConfig.charger(plugin, "menus.yml", "menus.*.items");
+            // Un objet de menu ne prend jamais une valeur de l'objet du même nom dans le jar
+            lu.setDefaults(new YamlConfiguration());
+            menuConfiguration = lu;
             loaded = true;
             plugin.getLogger().fine("menus.yml loaded successfully.");
         } catch (IOException | InvalidConfigurationException e) {
             plugin.getLogger().log(Level.SEVERE, "Could not load menus.yml!", e);
+            menuConfiguration = new YamlConfiguration();
             loaded = false;
         }
     }

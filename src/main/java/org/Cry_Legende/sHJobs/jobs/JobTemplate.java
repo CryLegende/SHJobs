@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.jobs;
 
+import org.Cry_Legende.sHJobs.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.Sound;
@@ -178,14 +179,8 @@ public class JobTemplate {
 
                 if (!materialNames.isEmpty()) {
                     List<org.bukkit.Material> materials = materialNames.stream()
-                        .map(name -> {
-                            try {
-                                return org.bukkit.Material.valueOf(name.toUpperCase());
-                            } catch (IllegalArgumentException e) {
-                                plugin.getLogger().warning("Invalid material name '" + name + "' in objective '" + objectiveId + "' for job '" + id + "'. Skipping material.");
-                                return null;
-                            }
-                        })
+                        .map(name -> NomsJeu.materiau(name, plugin.getLogger(),
+                            "config.yml job_templates." + id + ".objectives." + objectiveKey))
                         .filter(java.util.Objects::nonNull)
                         .collect(Collectors.toList());
                     if (!materials.isEmpty()) {
@@ -198,10 +193,10 @@ public class JobTemplate {
 
 
                 if (objSection.contains("entity_type")) {
-                    try {
-                        objBuilder.entityType(org.bukkit.entity.EntityType.valueOf(objSection.getString("entity_type").toUpperCase()));
-                    } catch (IllegalArgumentException e) {
-                        plugin.getLogger().warning("Invalid entity_type '" + objSection.getString("entity_type") + "' in objective '" + objectiveId + "' for job '" + id + "'.");
+                    org.bukkit.entity.EntityType entityType = NomsJeu.entite(objSection.getString("entity_type"), plugin.getLogger(),
+                        "config.yml job_templates." + id + ".objectives." + objectiveKey + ".entity_type");
+                    if (entityType != null) {
+                        objBuilder.entityType(entityType);
                     }
                 }
 

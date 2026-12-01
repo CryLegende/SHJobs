@@ -84,7 +84,7 @@ public class AdminJobsCommand implements CommandExecutor {
 
         String canonical = subCommand.equals("info") ? "playerinfo" : subCommand;
         if (!allowed.contains(canonical)) {
-            plugin.getMessages().sendMessage(sender, "admin.usage", "%subs%", String.join("&7|&e", allowed));
+            plugin.getMessages().sendMessage(sender, "admin.usage", "%subs%", String.join(plugin.getMessages().getRawMessage("admin.usage_separator"), allowed));
             return true;
         }
 
@@ -150,7 +150,7 @@ public class AdminJobsCommand implements CommandExecutor {
                 break;
 
             default:
-                plugin.getMessages().sendMessage(sender, "admin.usage", "%subs%", String.join("&7|&e", allowed));
+                plugin.getMessages().sendMessage(sender, "admin.usage", "%subs%", String.join(plugin.getMessages().getRawMessage("admin.usage_separator"), allowed));
                 break;
         }
         return true;
@@ -274,7 +274,7 @@ public class AdminJobsCommand implements CommandExecutor {
         plugin.getMessages().sendMessage(sender, headerKey, "%count%", String.valueOf(ids.size()));
         for (int i = 0; i < ids.size(); i += 8) {
             plugin.getMessages().sendMessage(sender, "admin.list.ids_line",
-                "%ids%", String.join("&8, &7", ids.subList(i, Math.min(ids.size(), i + 8))));
+                "%ids%", String.join(plugin.getMessages().getRawMessage("admin.list.ids_separator"), ids.subList(i, Math.min(ids.size(), i + 8))));
         }
     }
 
@@ -302,7 +302,7 @@ public class AdminJobsCommand implements CommandExecutor {
                 plugin.getMessages().sendMessage(sender, "admin.customitem.list.header", "%count%", String.valueOf(ids.size()));
                 for (int i = 0; i < ids.size(); i += 8) {
                     plugin.getMessages().sendMessage(sender, "admin.list.ids_line",
-                        "%ids%", String.join("&8, &7", ids.subList(i, Math.min(ids.size(), i + 8))));
+                        "%ids%", String.join(plugin.getMessages().getRawMessage("admin.list.ids_separator"), ids.subList(i, Math.min(ids.size(), i + 8))));
                 }
             }
             case "give" -> {

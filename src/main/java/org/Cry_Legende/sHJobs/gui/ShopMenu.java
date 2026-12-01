@@ -191,7 +191,7 @@ public class ShopMenu extends CustomMenuHolder {
 
                             plugin.getShopManager().getShopItemTemplate(shopItemId).ifPresent(itemToInteract -> {
                                 if (clickType.isShiftClick() && clickType.isLeftClick()) {
-                                    plugin.getShopManager().processPurchase(player, itemToInteract, 64);
+                                    plugin.getShopManager().processPurchase(player, itemToInteract, plugin.getConfigManager().getShiftPurchaseQuantity());
                                 } else if (clickType.isLeftClick()) {
                                     plugin.getShopManager().processPurchase(player, itemToInteract);
                                 } else if (clickType.isShiftClick() && clickType.isRightClick()) {

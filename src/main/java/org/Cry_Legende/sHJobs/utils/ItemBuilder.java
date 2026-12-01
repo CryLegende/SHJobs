@@ -9,6 +9,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.bukkit.inventory.meta.SkullMeta;
 
 import java.util.ArrayList;
@@ -35,7 +36,7 @@ public class ItemBuilder {
     }
 
     public ItemBuilder setMaterial(Material material) {
-        this.itemStack.setType(material);
+        this.itemStack = this.itemStack.withType(material);
         return this;
     }
 
@@ -164,7 +165,13 @@ public class ItemBuilder {
         if (data <= 0) return this; // Souvent, 0 signifie pas de custom model data.
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
-            meta.setCustomModelData(data);
+            // Le nombre seul, comme l'ancien custom_model_data entier
+            CustomModelDataComponent component = meta.getCustomModelDataComponent();
+            component.setFloats(List.of((float) data));
+            component.setFlags(List.of());
+            component.setStrings(List.of());
+            component.setColors(List.of());
+            meta.setCustomModelDataComponent(component);
             itemStack.setItemMeta(meta);
         }
         return this;

@@ -206,7 +206,7 @@ public class JobsMenu extends CustomMenuHolder {
         for (org.Cry_Legende.sHJobs.jobs.JobObjective obj : template.getObjectives()) {
             int progress = dailyJob.getProgress(obj.getId());
             int total = dailyJob.getRequired(obj);
-            String statusColor = progress >= total ? "&a" : "&e";
+            String statusColor = plugin.getMessages().getRawMessage(progress >= total ? "jobs.objective_color_done" : "jobs.objective_color_in_progress");
 
             String objectiveLineFormat = itemConfig.getString("objective_line_format", "&7- %obj_display_name% &f(%obj_progress%/%obj_total%)");
 

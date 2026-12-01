@@ -1,5 +1,7 @@
 package org.Cry_Legende.sHJobs.config;
 
+import org.Cry_Legende.sHJobs.FichierConfig;
+import org.Cry_Legende.sHJobs.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.jobs.ProgressMilestones;
@@ -8,9 +10,15 @@ import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList; // Ajouté pour evaluateSimpleMathExpression
@@ -25,6 +33,13 @@ import java.util.regex.Matcher;   // Ajouté pour evaluateSimpleMathExpression
 import java.util.regex.Pattern;  // Ajouté pour evaluateSimpleMathExpression
 
 public class ConfigManager {
+
+    /**
+     * Sections de config.yml dont les clés sont des entrées du serveur : les exemples du jar n'y sont jamais ajoutés.
+     */
+    private static final String[] CONTENUS = {
+        "job_templates", "shop_items", "experience.jobs", "experience.default_exp_per_level"
+    };
 
     private final SHJobs plugin;
     private FileConfiguration config;
@@ -47,6 +62,8 @@ public class ConfigManager {
     private volatile boolean progressBarEnabled = true;
     private volatile int[] progressBarThresholds = {25, 50, 75};
     private volatile int progressBarMinAmount = 4;
+    private int leaderboardUpdateMinutes = 5;
+    private int shiftPurchaseQuantity = 64;
     private Map<JobType, String> jobSpecificXpFormulas;
     private Map<JobType, Integer> jobSpecificMaxLevels;
     private Map<JobType, Map<Integer, Long>> jobSpecificFixedExp;
@@ -59,18 +76,43 @@ public class ConfigManager {
         loadConfig();
     }
 
+    /**
+     * Premier chargement : config.yml est créé depuis le jar s'il manque et reçoit les options nouvelles du jar. Un
+     * fichier illisible laisse les valeurs du jar.
+     */
     private void loadConfig() {
-        plugin.saveDefaultConfig();
-        plugin.reloadConfig();
-        this.config = plugin.getConfig();
+        try {
+            this.config = FichierConfig.charger(plugin, "config.yml", CONTENUS);
+        } catch (IOException | InvalidConfigurationException e) {
+            plugin.getLogger().log(Level.SEVERE, "Could not load config.yml, the values of the jar apply.", e);
+            this.config = valeursDuJar();
+        }
         loadValues();
     }
 
+    /** Relit config.yml (options nouvelles du jar ajoutées) ; un fichier illisible garde la configuration en cours. */
     public void reloadConfig() {
-        plugin.reloadConfig();
-        this.config = plugin.getConfig();
+        try {
+            this.config = FichierConfig.charger(plugin, "config.yml", CONTENUS);
+        } catch (IOException | InvalidConfigurationException e) {
+            plugin.getLogger().log(Level.SEVERE, "Could not reload config.yml, the current configuration is kept.", e);
+            return;
+        }
         loadValues();
         plugin.getLogger().fine("config.yml reloaded.");
+    }
+
+    /** Configuration vide dont les valeurs par défaut sont le config.yml du jar. */
+    private YamlConfiguration valeursDuJar() {
+        YamlConfiguration vide = new YamlConfiguration();
+        try (InputStream in = plugin.getResource("config.yml")) {
+            if (in != null) {
+                vide.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not read the default config.yml of the jar.", e);
+        }
+        return vide;
     }
 
     private void loadValues() {
@@ -101,6 +143,8 @@ public class ConfigManager {
             ? ProgressMilestones.sanitize(config.getIntegerList("general.progress_actionbar.thresholds"))
             : new int[]{25, 50, 75};
         progressBarMinAmount = Math.max(1, config.getInt("general.progress_actionbar.min_amount", 4));
+        leaderboardUpdateMinutes = Math.max(1, config.getInt("general.leaderboard_update_minutes"));
+        shiftPurchaseQuantity = Math.max(1, config.getInt("general.shift_purchase_quantity"));
 
         jobSpecificXpFormulas = new HashMap<>();
         jobSpecificMaxLevels = new HashMap<>();
@@ -341,6 +385,16 @@ public class ConfigManager {
         return progressBarThresholds;
     }
 
+    /** Minutes entre deux mises à jour des classements des métiers (general.leaderboard_update_minutes). */
+    public int getLeaderboardUpdateMinutes() {
+        return leaderboardUpdateMinutes;
+    }
+
+    /** Articles achetés au plus d'un coup avec Shift + clic gauche (general.shift_purchase_quantity). */
+    public int getShiftPurchaseQuantity() {
+        return shiftPurchaseQuantity;
+    }
+
     /** Total minimal d'un objectif pour avoir la barre d'action. */
     public int getProgressBarMinAmount() {
         return progressBarMinAmount;
@@ -392,22 +446,17 @@ public class ConfigManager {
     }
 
     public Material getJobIcon(String jobTypeKey) {
-        String matName = config.getString("job_types." + jobTypeKey.toLowerCase() + ".icon", "STONE");
-        try {
-            return Material.valueOf(matName.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid material for job icon " + jobTypeKey + ": " + matName + ". Defaulting to STONE.");
-            return Material.STONE;
-        }
+        return jobIcon(jobTypeKey.toLowerCase());
     }
 
     public Material getJobIcon(JobType jobType) {
-        String matName = config.getString("job_types." + jobType.name().toLowerCase() + ".icon", "STONE");
-        try {
-            return Material.valueOf(matName.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid material for job icon " + jobType.name() + ": " + matName + ". Defaulting to STONE.");
-            return Material.STONE;
-        }
+        return jobIcon(jobType.name().toLowerCase());
+    }
+
+    /** Icône du métier (job_types.<métier>.icon), STONE si le nom est inconnu. */
+    private Material jobIcon(String key) {
+        String path = "job_types." + key + ".icon";
+        Material material = NomsJeu.materiau(config.getString(path, "STONE"), plugin.getLogger(), "config.yml " + path);
+        return material != null ? material : Material.STONE;
     }
 }

@@ -116,6 +116,11 @@ general:
   # Un article peut les remplacer : purchase_limit_per_day / sell_limit_per_day. Une revente = une unité de l'article.
   default_purchase_limit_per_day: 1
   default_sell_limit_per_day: 2
+  # Articles achetés au plus d'un coup avec Shift + clic gauche dans la boutique, toujours dans la limite du jour et
+  # des points du joueur.
+  shift_purchase_quantity: 64
+  # Minutes entre deux mises à jour des classements des métiers (%shjobs_leaderboard_...%, %shjobs_player_rank_...%).
+  leaderboard_update_minutes: 5
   # Sons (charte des sons SkyHand). Format : SON[:volume[:hauteur]], vide = aucun son. Chacun n'est joué qu'au joueur concerné.
   # Niveau de métier gagné, avec son message (messages.yml : rewards.level_up). Il remplace le son de fin de quête.
   level_up_sound: ENTITY_PLAYER_LEVELUP:0.5:1.0

@@ -31,12 +31,12 @@ public class SHJobsExpansion extends PlaceholderExpansion {
 
     @Override
     public @NotNull String getAuthor() {
-        return plugin.getDescription().getAuthors().toString();
+        return plugin.getPluginMeta().getAuthors().toString();
     }
 
     @Override
     public @NotNull String getVersion() {
-        return plugin.getDescription().getVersion();
+        return plugin.getPluginMeta().getVersion();
     }
 
     @Override
@@ -83,7 +83,7 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                                     return String.valueOf(entry.getTotalExperience());
                             }
                         } else {
-                            return "---"; // No player at this rank
+                            return plugin.getMessages().getRawMessage("papi.leaderboard_empty"); // No player at this rank
                         }
                     }
                 } catch (NumberFormatException e) {
@@ -101,10 +101,10 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                 int rank = plugin.getLeaderboardManager().getPlayerRank(offlinePlayer.getUniqueId(), jobTypeOpt.get());
 
                 if (rank == -1) {
-                    return "&7Calcul..."; // Intermediate state
+                    return plugin.getMessages().getRawMessage("papi.rank_calculating"); // Intermediate state
                 }
                 if (rank == 0) {
-                    return "&7Non classé"; // Player has no data for this job
+                    return plugin.getMessages().getRawMessage("papi.rank_unranked"); // Player has no data for this job
                 }
                 return String.valueOf(rank); // Display the rank
             }
@@ -223,7 +223,7 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                         }
                         if (dataType.equalsIgnoreCase("progress")) {
                             JobObjective firstObjective = template.getObjectives().get(0);
-                            return dailyJob.isCompleted() ? "Terminé" :
+                            return dailyJob.isCompleted() ? plugin.getMessages().getRawMessage("papi.daily_completed") :
                                 dailyJob.getProgress(firstObjective.getId()) + "/" + dailyJob.getRequired(firstObjective);
                         }
                     } else {
