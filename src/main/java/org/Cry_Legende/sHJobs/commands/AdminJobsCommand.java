@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.commands;
 
+import org.Cry_Legende.sHJobs.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.Cry_Legende.sHJobs.jobs.JobTemplate;
@@ -355,9 +356,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "admin.customitem.give.unknown", "%id%", args[2]);
             return;
         }
-        for (ItemStack left : target.getInventory().addItem(item.get()).values()) {
-            target.getWorld().dropItem(target.getLocation(), left);
-        }
+        Dons.donner(target, item.get());
         plugin.getMessages().sendMessage(sender, "admin.customitem.give.success", "%id%", args[2], "%player%", target.getName());
     }
 

@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.shop;
 
+import org.Cry_Legende.sHJobs.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.gui.ShopMenu;
@@ -226,17 +227,14 @@ public class ShopManager {
     }
 
     /**
-     * Remet les objets achetés dans l'inventaire du joueur ; ce qui ne rentre pas tombe à ses pieds.
+     * Remet les objets achetés dans l'inventaire du joueur ; ce qui ne rentre pas lui est posé comme le reste d'un
+     * /give (voir {@link Dons}).
      * <p>
      * Pas de commande /give vanilla pour cela : elle fait apparaître un objet fantôme dans le chunk, qu'un collecteur
      * de chunk pourrait ranger pour de vrai dans son coffre, en plus de l'exemplaire de l'inventaire.
      */
     private void giveItems(Player player, List<ItemStack> items) {
-        for (ItemStack stack : items) {
-            for (ItemStack left : player.getInventory().addItem(stack).values()) {
-                player.getWorld().dropItem(player.getLocation(), left);
-            }
-        }
+        Dons.donner(player, items);
     }
 
     /**
