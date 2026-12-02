@@ -140,6 +140,9 @@ public class JobsTabCompleter implements TabCompleter {
                         StringUtil.copyPartialMatches(args[3], templateIds, completions);
                     }
                     break;
+                case "resetdaily":
+                    if (allowed.contains("resetdaily") && args.length == 2) return null; // Noms de joueurs
+                    break;
                 case "resetlimits":
                     if (!allowed.contains("resetlimits")) {
                         break;

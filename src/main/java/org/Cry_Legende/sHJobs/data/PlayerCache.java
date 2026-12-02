@@ -151,23 +151,31 @@ public class PlayerCache {
     public void assignNewDailyJobsToAll() {
         plugin.getLogger().fine("[PlayerCache] Assigning new daily jobs to all cached players...");
         for (PlayerData data : playerDataCache.values()) {
-            plugin.getJobManager().assignDailyJobsToPlayer(data);
-            data.clearDailyPurchases();
+            renewDailyJobs(data);
+        }
+        plugin.getLogger().info("[PlayerCache] Finished assigning new daily jobs and clearing purchases.");
+    }
 
-            Player player = Bukkit.getPlayer(data.getPlayerUUID());
-            if (player != null && player.isOnline()) {
-                plugin.getMessages().sendPlayerMessage(player, "general.daily_jobs_reset");
-                InventoryView openInv = player.getOpenInventory();
-                if (openInv.getTopInventory().getHolder() instanceof CustomMenuHolder) {
-                    if (openInv.getTopInventory().getHolder() instanceof ShopMenu) {
-                        plugin.getMenuManager().openShopMenu(player);
-                    } else if (openInv.getTopInventory().getHolder() instanceof JobsMenu) {
-                        plugin.getMenuManager().openJobsMenu(player);
-                    }
+    /**
+     * Quêtes de la rotation en cours données à neuf à ce joueur et achats du jour oubliés, comme à la rotation de
+     * minuit : message au joueur connecté et menu du plugin rouvert à jour. Thread principal.
+     */
+    public void renewDailyJobs(PlayerData data) {
+        plugin.getJobManager().assignDailyJobsToPlayer(data);
+        data.clearDailyPurchases();
+
+        Player player = Bukkit.getPlayer(data.getPlayerUUID());
+        if (player != null && player.isOnline()) {
+            plugin.getMessages().sendPlayerMessage(player, "general.daily_jobs_reset");
+            InventoryView openInv = player.getOpenInventory();
+            if (openInv.getTopInventory().getHolder() instanceof CustomMenuHolder) {
+                if (openInv.getTopInventory().getHolder() instanceof ShopMenu) {
+                    plugin.getMenuManager().openShopMenu(player);
+                } else if (openInv.getTopInventory().getHolder() instanceof JobsMenu) {
+                    plugin.getMenuManager().openJobsMenu(player);
                 }
             }
         }
-        plugin.getLogger().info("[PlayerCache] Finished assigning new daily jobs and clearing purchases.");
     }
 
     public void clearAllDailyPurchases() {

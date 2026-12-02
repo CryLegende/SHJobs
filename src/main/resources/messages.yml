@@ -31,6 +31,14 @@ admin:
   reload_database_failed: "&7&l« &6&lSH &8&l» &7Les nouveaux réglages de &6database &7sont inutilisables : la connexion précédente est conservée."
   reload_network_restart: "&7&l« &e&lSH &8&l» &7Le bloc &ereseau &7ne s'applique qu'au prochain redémarrage."
   daily_reset_forced: "&7&l« &a&lSH &8&l» &7Reset journalier des jobs et de la boutique &aforcé&7."
+  # /shjobs resetdaily <joueur> : quêtes du jour d'un seul joueur refaites à neuf
+  resetdaily:
+    usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs resetdaily [joueur]"
+    success_online: "&7&l« &a&lSH &8&l» &7Quêtes du jour de &a%player% &7refaites à neuf."
+    success_offline: "&7&l« &a&lSH &8&l» &7Quêtes du jour de &a%player% &7retirées : les nouvelles arrivent à sa connexion."
+    no_data: "&7&l« &e&lSH &8&l» &e%player% &7n'a aucune donnée de métier."
+    busy: "&7&l« &e&lSH &8&l» &7Données de &e%player% &7en cours de chargement ou d'enregistrement, réessayez dans un instant."
+    failure: "&7&l« &c&lSH &8&l» &7Quêtes du jour de &c%player% &7non renouvelées (voir la console)."
   resetlimits:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs resetlimits <joueur> [id_article]"
     success_all: "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro (&a%count% article(s)&7)."

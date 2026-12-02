@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -127,11 +128,15 @@ public class AdminJobsCommand implements CommandExecutor {
                 break;
 
             case "resetdaily":
+                if (args.length > 1) {
+                    handleResetDailyPlayer(sender, label, args);
+                    break;
+                }
                 if (plugin.getNetwork() != null) {
                     // Avec SHNetwork, une seule rotation pour tous les serveurs : elle est prise en base puis publiée
                     plugin.getNetwork().roll(true);
                 } else {
-                    plugin.getJobManager().selectNewDailyJobs();
+                    plugin.getJobManager().selectNewDailyJobs(plugin.getLastResetDate());
                     plugin.getShopManager().selectNewDailyShopItems();
                 }
                 plugin.getMessages().sendMessage(sender, "admin.daily_reset_forced");
@@ -192,6 +197,95 @@ public class AdminJobsCommand implements CommandExecutor {
 
     private static boolean isGiveRemoveSet(String action) {
         return action.equals("give") || action.equals("remove") || action.equals("set");
+    }
+
+    // --- RESETDAILY <joueur> Sub-command ---
+    /**
+     * /shjobs resetdaily <joueur|uuid> : les quêtes du jour de ce seul joueur refaites à neuf sur la rotation en cours
+     * et ses achats du jour oubliés, comme à la rotation de minuit. Connecté : tout de suite, avec le message de la
+     * rotation. Hors ligne : ses quêtes enregistrées sont retirées, il reçoit celles du jour à sa connexion.
+     */
+    private void handleResetDailyPlayer(CommandSender sender, String label, String[] args) {
+        if (args.length != 2) {
+            plugin.getMessages().sendMessage(sender, "admin.resetdaily.usage", "%label%", label);
+            return;
+        }
+        if (sendToPlayerServer(sender, args[1], PERM + "resetdaily", args)) {
+            return;
+        }
+        UUID uuid = parseUuid(args[1]);
+        OfflinePlayer target = uuid != null ? Bukkit.getOfflinePlayer(uuid) : Bukkit.getOfflinePlayer(args[1]);
+        String targetName = target.getName() != null ? target.getName() : args[1];
+        Player online = target.getPlayer();
+        if (online != null) {
+            renewOnline(sender, online);
+            return;
+        }
+        UUID targetId = target.getUniqueId();
+        if (plugin.getPlayerCache().getPlayerData(targetId) != null) {
+            // Déconnexion en cours d'enregistrement : ses données en mémoire écraseraient la modification
+            plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", targetName);
+            return;
+        }
+        plugin.getStorageManager().loadPlayerData(targetId).thenComposeAsync(data -> {
+            if (data == null) {
+                plugin.getMessages().sendMessage(sender, "admin.resetdaily.no_data", "%player%", targetName);
+                return java.util.concurrent.CompletableFuture.completedFuture(false);
+            }
+            Player joined = Bukkit.getPlayer(targetId);
+            if (joined != null || plugin.getPlayerCache().getPlayerData(targetId) != null) {
+                // Connecté entre-temps : ce sont ses données en mémoire qui comptent
+                if (joined != null) {
+                    renewOnline(sender, joined);
+                } else {
+                    plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", targetName);
+                }
+                return java.util.concurrent.CompletableFuture.completedFuture(false);
+            }
+            // Sans quête enregistrée, il reçoit à sa connexion celles de la rotation en cours (et ses achats repartent)
+            data.clearDailyJobs();
+            return plugin.getStorageManager().savePlayerData(data).thenApply(ignored -> true);
+        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable)).whenCompleteAsync((saved, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Quêtes du jour non renouvelées pour " + targetName, error);
+                plugin.getMessages().sendMessage(sender, "admin.resetdaily.failure", "%player%", targetName);
+                return;
+            }
+            if (!Boolean.TRUE.equals(saved)) {
+                return;
+            }
+            plugin.getLogger().info("Daily jobs of " + targetName + " (" + targetId + ") cleared by " + sender.getName() + ": new ones at the next join.");
+            plugin.getMessages().sendMessage(sender, "admin.resetdaily.success_offline", "%player%", targetName);
+            // Connecté pendant l'enregistrement : il a pu lire ses anciennes quêtes, on les refait en mémoire
+            Player joined = Bukkit.getPlayer(targetId);
+            if (joined != null) {
+                renewOnline(sender, joined);
+            }
+        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+    }
+
+    /** Quêtes du jour d'un joueur connecté refaites tout de suite. Thread principal. */
+    private void renewOnline(CommandSender sender, Player player) {
+        org.Cry_Legende.sHJobs.data.PlayerCache cache = plugin.getPlayerCache();
+        org.Cry_Legende.sHJobs.data.PlayerData data = cache.getPlayerData(player.getUniqueId());
+        if (data == null || !cache.isPlayerDataFullyLoaded(player.getUniqueId())) {
+            plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", player.getName());
+            return;
+        }
+        cache.renewDailyJobs(data);
+        plugin.getLogger().info("Daily jobs of " + player.getName() + " (" + player.getUniqueId() + ") renewed by " + sender.getName() + ".");
+        plugin.getMessages().sendMessage(sender, "admin.resetdaily.success_online", "%player%", player.getName());
+    }
+
+    private static UUID parseUuid(String text) {
+        if (text.length() != 36) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     // --- RESETLIMITS Sub-command ---

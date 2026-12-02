@@ -32,7 +32,7 @@ public class DailyResetTask extends BukkitRunnable {
         try {
             // 1. Sélectionner de nouveaux jobs journaliers
             // selectNewDailyJobs appelle PlayerCache.assignNewDailyJobsToAll qui clear les purchases
-            plugin.getJobManager().selectNewDailyJobs();
+            plugin.getJobManager().selectNewDailyJobs(day);
 
             // 2. Sélectionner de nouveaux items pour la boutique des métiers
             plugin.getShopManager().selectNewDailyShopItems();

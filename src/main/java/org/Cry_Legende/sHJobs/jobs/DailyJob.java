@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.jobs;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,8 @@ public class DailyJob {
     private final Map<String, Integer> objectiveProgress;
     private final double scale;
     private final AtomicBoolean completed; // Si tous les objectifs sont atteints
+    // Jour de la rotation pour laquelle la quête a été donnée (null : quête enregistrée avant que ce jour soit noté)
+    private final LocalDate day;
 
     /**
      * Résultat d'un ajout à un objectif : progression avant et après (bornée au total), total de l'objectif, et vrai
@@ -36,14 +39,20 @@ public class DailyJob {
     }
 
     public DailyJob(JobTemplate template) {
-        this(template, 1.0);
+        this(template, 1.0, null);
     }
 
     public DailyJob(JobTemplate template, double scale) {
+        this(template, scale, null);
+    }
+
+    /** Nouvelle quête de la rotation du jour {@code day}, progression à zéro. */
+    public DailyJob(JobTemplate template, double scale, LocalDate day) {
         this.template = Objects.requireNonNull(template, "JobTemplate cannot be null for a DailyJob");
         this.objectiveProgress = new ConcurrentHashMap<>();
         this.scale = sane(scale);
         this.completed = new AtomicBoolean(false);
+        this.day = day;
         for (JobObjective objective : template.getObjectives()) {
             this.objectiveProgress.put(objective.getId(), 0);
         }
@@ -51,10 +60,16 @@ public class DailyJob {
 
     /** Chargement depuis la base : {@code scale} absent des anciennes lignes = 1. */
     public DailyJob(JobTemplate template, Map<String, Integer> objectiveProgress, boolean completed, Double scale) {
+        this(template, objectiveProgress, completed, scale, null);
+    }
+
+    /** Chargement depuis la base : {@code day} absent des lignes écrites avant la 1.7.1 = null. */
+    public DailyJob(JobTemplate template, Map<String, Integer> objectiveProgress, boolean completed, Double scale, LocalDate day) {
         this.template = template;
         this.objectiveProgress = new ConcurrentHashMap<>(objectiveProgress != null ? objectiveProgress : Map.of());
         this.scale = sane(scale == null ? 1.0 : scale);
         this.completed = new AtomicBoolean(completed);
+        this.day = day;
     }
 
     private static double sane(double scale) {
@@ -63,6 +78,11 @@ public class DailyJob {
 
     public JobTemplate getTemplate() {
         return template;
+    }
+
+    /** Jour de la rotation pour laquelle la quête a été donnée, null si elle a été enregistrée avant la 1.7.1. */
+    public LocalDate getDay() {
+        return day;
     }
 
     /** Multiplicateur de palier de cette quête (1 = aucun). */

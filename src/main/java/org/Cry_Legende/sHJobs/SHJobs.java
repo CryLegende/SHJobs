@@ -81,6 +81,7 @@ public final class SHJobs extends JavaPlugin {
     private File serverStateFile;
     private FileConfiguration serverStateConfig;
     private volatile LocalDate lastResetDate;
+    private volatile LocalDate daysNotedSince;
 
     // Non nul seulement avec SHNetwork : joueurs, rotation du jour et limites de la boutique en base partagée
     private NetworkMode network;
@@ -133,6 +134,7 @@ public final class SHJobs extends JavaPlugin {
         if (!isEnabled()) {
             return;
         }
+        loadDaysNotedSince();
 
         JobsCommand jobsCommand = new JobsCommand(this);
         JobsTabCompleter tabCompleter = new JobsTabCompleter(this);
@@ -360,7 +362,7 @@ public final class SHJobs extends JavaPlugin {
         boolean jobsDataMissing = loadedDailyJobIds == null || loadedDailyJobIds.isEmpty() || loadedDailyJobIds.size() != 6;
 
         if (isNewDay || forceRegenerate || jobsDataMissing) {
-            jobManager.selectNewDailyJobs();
+            jobManager.selectNewDailyJobs(isNewDay ? resetDay : this.lastResetDate);
             // Important : Si c'est un nouveau jour, on clear les achats.
             // Le bug précédent empêchait ceci d'être appelé car la logique était dans le bloc 'else'.
             if (isNewDay && playerCache != null) {
@@ -368,7 +370,7 @@ public final class SHJobs extends JavaPlugin {
             }
             getLogger().info("Generated new daily jobs. (Reason: NewDay=" + isNewDay + ", Missing=" + jobsDataMissing + ")");
         } else {
-            jobManager.setCurrentDailyJobIds(loadedDailyJobIds);
+            jobManager.setCurrentDailyJobIds(loadedDailyJobIds, this.lastResetDate);
             getLogger().info("Loaded persistent daily jobs from server state: " + String.join(", ", loadedDailyJobIds));
         }
 
@@ -417,6 +419,38 @@ public final class SHJobs extends JavaPlugin {
         } catch (IOException e) {
             getLogger().log(Level.SEVERE, "Could not save shjobs_server_state.yml!", e);
         }
+    }
+
+    /**
+     * Premier jour de rotation où chaque quête du jour note son jour (1.7.1), gardé dans shjobs_server_state.yml
+     * (daily_jobs_days_since) et noté au premier démarrage d'une version qui les note. Une quête enregistrée sans jour
+     * date forcément d'avant : passé ce jour-là, elle est d'une rotation ancienne et le joueur reçoit les nouvelles.
+     */
+    private void loadDaysNotedSince() {
+        LocalDate since = null;
+        String stored = serverStateConfig.getString("daily_jobs_days_since");
+        if (stored != null) {
+            try {
+                since = LocalDate.parse(stored);
+            } catch (java.time.format.DateTimeParseException e) {
+                getLogger().warning("Invalid daily_jobs_days_since in shjobs_server_state.yml: " + stored + ", set again.");
+            }
+        }
+        if (since == null) {
+            since = jobManager.getRotationDay() != null ? jobManager.getRotationDay() : currentResetDay();
+            serverStateConfig.set("daily_jobs_days_since", since.toString());
+            try {
+                serverStateConfig.save(serverStateFile);
+            } catch (IOException e) {
+                getLogger().log(Level.SEVERE, "Could not save shjobs_server_state.yml!", e);
+            }
+        }
+        this.daysNotedSince = since;
+    }
+
+    /** Premier jour de rotation où les quêtes du jour notent leur jour (voir {@link #loadDaysNotedSince()}). */
+    public LocalDate getDaysNotedSince() {
+        return daysNotedSince;
     }
 
     public LocalDate getLastResetDate() {

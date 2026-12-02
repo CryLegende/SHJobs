@@ -9,6 +9,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
@@ -19,6 +20,8 @@ public class JobManager {
     private final Map<String, JobTemplate> jobTemplates;
     // Remplacée en entier à la rotation : lue par les fils de région (progression) et par PlaceholderAPI
     private volatile List<String> currentDailyJobTemplateIds;
+    // Jour de la rotation en cours, noté dans chaque quête donnée : une quête d'un autre jour est à refaire
+    private volatile LocalDate rotationDay;
     // Vrai si un modèle contient un objectif WALK (évite de suivre chaque déplacement pour rien)
     private volatile boolean walkObjectives;
     private final PlacedBlocks placedBlocks;
@@ -165,11 +168,12 @@ public class JobManager {
     }
 
     /**
-     * Sélectionne 6 nouveaux jobs journaliers de manière aléatoire pondérée.
+     * Sélectionne 6 nouveaux jobs journaliers de manière aléatoire pondérée, pour la rotation du jour {@code day}.
      * Cette méthode notifie ensuite le PlayerCache pour mettre à jour les jobs des joueurs.
      */
-    public void selectNewDailyJobs() {
+    public void selectNewDailyJobs(LocalDate day) {
         List<String> newJobIds = pickDailyJobIds();
+        this.rotationDay = day;
         this.currentDailyJobTemplateIds = newJobIds;
         if (jobTemplates.isEmpty()) {
             return;
@@ -284,18 +288,25 @@ public class JobManager {
         return new ArrayList<>(currentDailyJobTemplateIds);
     }
 
-    public void setCurrentDailyJobIds(List<String> ids) {
+    /** Rotation enregistrée (fichier d'état ou base partagée) : les 6 quêtes du jour {@code day}. */
+    public void setCurrentDailyJobIds(List<String> ids, LocalDate day) {
         if (ids != null && ids.size() == 6) {
+            this.rotationDay = day;
             this.currentDailyJobTemplateIds = new ArrayList<>(ids);
         } else if (ids != null) {
             plugin.getLogger().warning("Attempted to set current daily job IDs with an invalid list (size: " + ids.size() + "). Retaining old or default.");
             if (this.currentDailyJobTemplateIds.stream().allMatch(Objects::isNull)) {
-                selectNewDailyJobs();
+                selectNewDailyJobs(day);
             }
         } else {
             plugin.getLogger().warning("Attempted to set current daily job IDs with a null list. Selecting new jobs.");
-            selectNewDailyJobs();
+            selectNewDailyJobs(day);
         }
+    }
+
+    /** Jour de la rotation en cours (null tant qu'aucune rotation n'est chargée). */
+    public LocalDate getRotationDay() {
+        return rotationDay;
     }
 
     /**
@@ -316,7 +327,7 @@ public class JobManager {
 
     private DailyJob newDailyJob(PlayerData playerData, JobTemplate template) {
         double scale = tierMultiplier(template.getJobType(), playerData.getLevel(template.getJobType()));
-        return new DailyJob(template, scale);
+        return new DailyJob(template, scale, rotationDay);
     }
 
     /** Au plus autant de quêtes dans une chaîne de remplacement (quête, remplacement, remplacement du remplacement…). */
@@ -393,10 +404,17 @@ public class JobManager {
 
     /**
      * Le joueur a bien une quête par case de la rotation du jour (la quête ou une de sa chaîne de remplacement), et
-     * rien d'autre. Sinon ses quêtes datent d'une autre rotation et sont à refaire.
+     * rien d'autre, toutes données pour le jour de cette rotation. Sinon ses quêtes datent d'une autre rotation et
+     * sont à refaire : une quête qui ressort le lendemain avec le même identifiant est une nouvelle quête.
      */
     public boolean isInSyncWithRotation(PlayerData playerData) {
         Map<String, DailyJob> held = playerData.getActiveDailyJobs();
+        LocalDate since = plugin.getDaysNotedSince();
+        for (DailyJob job : held.values()) {
+            if (!RotationDay.isCurrent(job.getDay(), rotationDay, since)) {
+                return false;
+            }
+        }
         Set<String> accepted = new HashSet<>();
         int slots = 0;
         for (int i = 0; i < currentDailyJobTemplateIds.size(); i++) {
@@ -463,7 +481,7 @@ public class JobManager {
             JobTemplate fresh = jobTemplates.getOrDefault(job.getTemplate().getId(), job.getTemplate());
             double scale = tierIgnoredJobs.contains(fresh.getJobType()) ? 1.0 : job.getScale();
             if (fresh != job.getTemplate() || scale != job.getScale()) {
-                playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale));
+                playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale, job.getDay()));
             }
         }
     }

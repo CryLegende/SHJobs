@@ -260,7 +260,7 @@ public final class NetworkMode {
         boolean jobsChanged = !row.jobIds().equals(plugin.getJobManager().getCurrentDailyJobTemplateIds());
         appliedDay = row.day();
         plugin.setLastResetDate(row.day());
-        plugin.getJobManager().setCurrentDailyJobIds(row.jobIds());
+        plugin.getJobManager().setCurrentDailyJobIds(row.jobIds(), row.day());
         plugin.getShopManager().setCurrentDailyShopItemIds(row.shopIds());
         if (newDay || jobsChanged) {
             plugin.getPlayerCache().assignNewDailyJobsToAll();

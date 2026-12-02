@@ -208,7 +208,7 @@ public class MySQLStorage implements StorageManager {
                     try {
                         SQLiteStorage.TempDailyJobStorage tempStorage = gson.fromJson(dailyJobJson, SQLiteStorage.TempDailyJobStorage.class);
                         if (tempStorage != null) {
-                            DailyJob dj = new DailyJob(template, tempStorage.objectiveProgress, tempStorage.completed, tempStorage.scale);
+                            DailyJob dj = SQLiteStorage.fromStorage(template, tempStorage);
                             activeDailyJobs.put(template.getId(), dj);
                         } else {
                             plugin.getLogger().warning("Failed to deserialize daily job JSON for player " + playerUUID + ", template " + templateId + " (MySQL). JSON: " + dailyJobJson);
@@ -267,11 +267,7 @@ public class MySQLStorage implements StorageManager {
                                 if (dailyJob.getTemplate() == null) continue;
                                 pstmt.setString(1, uuid.toString());
                                 pstmt.setString(2, dailyJob.getTemplate().getId());
-                                SQLiteStorage.TempDailyJobStorage tempStorage = new SQLiteStorage.TempDailyJobStorage();
-                                tempStorage.objectiveProgress = dailyJob.getObjectiveProgress();
-                                tempStorage.completed = dailyJob.isCompleted();
-                                tempStorage.scale = dailyJob.getScale() == 1.0 ? null : dailyJob.getScale();
-                                String dailyJobJson = gson.toJson(tempStorage);
+                                String dailyJobJson = gson.toJson(SQLiteStorage.toStorage(dailyJob));
                                 pstmt.setString(3, dailyJobJson);
                                 pstmt.addBatch();
                             }

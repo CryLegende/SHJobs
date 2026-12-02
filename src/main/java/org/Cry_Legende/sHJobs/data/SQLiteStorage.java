@@ -35,6 +35,35 @@ public class SQLiteStorage implements StorageManager {
         boolean completed;
         // Multiplicateur de palier (absent des lignes écrites avant la 1.3 : null = 1)
         Double scale;
+        // Jour de la rotation de la quête, AAAA-MM-JJ (absent des lignes écrites avant la 1.7.1 : null)
+        String day;
+    }
+
+    /** Jour lu dans une ligne : null s'il est absent ou illisible (la quête est alors jugée sur son identifiant). */
+    static java.time.LocalDate parseDay(String day) {
+        if (day == null || day.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(day);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** Ligne enregistrée pour une quête du jour. */
+    static TempDailyJobStorage toStorage(DailyJob dailyJob) {
+        TempDailyJobStorage tempStorage = new TempDailyJobStorage();
+        tempStorage.objectiveProgress = dailyJob.getObjectiveProgress();
+        tempStorage.completed = dailyJob.isCompleted();
+        tempStorage.scale = dailyJob.getScale() == 1.0 ? null : dailyJob.getScale();
+        tempStorage.day = dailyJob.getDay() != null ? dailyJob.getDay().toString() : null;
+        return tempStorage;
+    }
+
+    /** Quête du jour relue depuis sa ligne. */
+    static DailyJob fromStorage(JobTemplate template, TempDailyJobStorage tempStorage) {
+        return new DailyJob(template, tempStorage.objectiveProgress, tempStorage.completed, tempStorage.scale, parseDay(tempStorage.day));
     }
 
     public SQLiteStorage(SHJobs plugin, String filePath) {
@@ -167,7 +196,7 @@ public class SQLiteStorage implements StorageManager {
                     try {
                         TempDailyJobStorage tempStorage = gson.fromJson(dailyJobJson, TempDailyJobStorage.class);
                         if (tempStorage != null) {
-                            DailyJob dj = new DailyJob(template, tempStorage.objectiveProgress, tempStorage.completed, tempStorage.scale);
+                            DailyJob dj = fromStorage(template, tempStorage);
                             activeDailyJobs.put(template.getId(), dj);
                         } else {
                             plugin.getLogger().warning("Failed to deserialize daily job JSON for player " + playerUUID + ", template " + templateId + ". JSON: " + dailyJobJson);
@@ -228,11 +257,7 @@ public class SQLiteStorage implements StorageManager {
                                 }
                                 pstmt.setString(1, uuid.toString());
                                 pstmt.setString(2, dailyJob.getTemplate().getId());
-                                TempDailyJobStorage tempStorage = new TempDailyJobStorage();
-                                tempStorage.objectiveProgress = dailyJob.getObjectiveProgress();
-                                tempStorage.completed = dailyJob.isCompleted();
-                                tempStorage.scale = dailyJob.getScale() == 1.0 ? null : dailyJob.getScale();
-                                String dailyJobJson = gson.toJson(tempStorage);
+                                String dailyJobJson = gson.toJson(toStorage(dailyJob));
                                 pstmt.setString(3, dailyJobJson);
                                 pstmt.addBatch();
                             }
