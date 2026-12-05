@@ -8,7 +8,9 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,8 @@ public class JobTemplate {
     private final List<String> descriptionLore; // Sera utilisé pour le lore de l'item du job
     private final JobType jobType; // Le métier associé
     private final List<JobObjective> objectives;
+    // Objectifs par identifiant, construits une fois : la progression les cherche à chaque action comptée
+    private final Map<String, JobObjective> objectivesById;
 
     // Récompenses
     private final long rewardJobExp;
@@ -40,6 +44,11 @@ public class JobTemplate {
         this.descriptionLore = builder.descriptionLore;
         this.jobType = builder.jobType;
         this.objectives = List.copyOf(builder.objectives); // Rendre la liste immuable
+        Map<String, JobObjective> byId = new HashMap<>();
+        for (JobObjective objective : this.objectives) {
+            byId.putIfAbsent(objective.getId(), objective);
+        }
+        this.objectivesById = Map.copyOf(byId);
         this.rewardJobExp = builder.rewardJobExp;
         this.rewardJobPoints = builder.rewardJobPoints;
         this.rewardCommands = List.copyOf(builder.rewardCommands);
@@ -75,7 +84,12 @@ public class JobTemplate {
     }
 
     public Optional<JobObjective> getObjectiveById(String objectiveId) {
-        return objectives.stream().filter(obj -> obj.getId().equals(objectiveId)).findFirst();
+        return Optional.ofNullable(objective(objectiveId));
+    }
+
+    /** Objectif de cet identifiant, null s'il n'existe pas. */
+    public JobObjective objective(String objectiveId) {
+        return objectiveId == null ? null : objectivesById.get(objectiveId);
     }
 
     public long getRewardJobExp() {

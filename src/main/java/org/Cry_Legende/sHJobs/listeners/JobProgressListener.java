@@ -52,7 +52,14 @@ public class JobProgressListener implements Listener {
         if (playerData == null || playerData.getActiveDailyJobs().isEmpty()) {
             return; // Pas de données ou pas de jobs actifs
         }
+        // Verrou du joueur : ses actions arrivent sur plusieurs fils de région, la fin d'une quête paie sous ce verrou
+        // et l'écriture en base copie un état cohérent
+        synchronized (playerData) {
+            progressLocked(player, playerData, actionType, primaryTarget, secondaryTarget, amount);
+        }
+    }
 
+    private void progressLocked(Player player, PlayerData playerData, JobAction actionType, Object primaryTarget, Object secondaryTarget, int amount) {
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue; // Job déjà complété
 
@@ -170,6 +177,10 @@ public class JobProgressListener implements Listener {
             return;
         }
         Player player = (Player) event.getWhoClicked();
+        // Clic qui ne fabrique rien (objet incompatible au curseur, case pleine) : l'événement part quand même
+        if (event.getAction() == InventoryAction.NOTHING) {
+            return;
+        }
 
         Recipe recipe = event.getRecipe();
         ItemStack resultItemFromRecipe = recipe.getResult();
@@ -478,6 +489,12 @@ public class JobProgressListener implements Listener {
         if (distanceMoved < 0.1) return; // Trop petit mouvement
 
         // Mettre à jour la distance pour tous les objectifs WALK actifs
+        synchronized (playerData) {
+            walkLocked(player, playerData, distanceMoved);
+        }
+    }
+
+    private void walkLocked(Player player, PlayerData playerData, double distanceMoved) {
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue;
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {

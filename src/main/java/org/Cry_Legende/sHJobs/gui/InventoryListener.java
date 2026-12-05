@@ -12,7 +12,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.FurnaceInventory;
@@ -42,7 +41,7 @@ public class InventoryListener implements Listener {
 
         // Gérer les clics dans les menus du plugin (JobsMenu, ShopMenu)
         // On vérifie si l'inventaire supérieur a un Holder qui est une instance de nos classes de menu
-        InventoryHolder holder = topInventory.getHolder();
+        InventoryHolder holder = topInventory.getHolder(false);
 
         if (holder instanceof JobsMenu || holder instanceof ShopMenu) {
             event.setCancelled(true); // Annuler l'interaction par défaut (prise d'item, etc.)
@@ -100,13 +99,15 @@ public class InventoryListener implements Listener {
         if (playerData == null || playerData.getActiveDailyJobs().isEmpty()) {
             return;
         }
-        for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
-            if (dailyJob.isCompleted()) continue;
-            for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
-                if (objective.getAction() == JobAction.SMELT && !dailyJob.isObjectiveCompleted(objective.getId())
-                    && objective.checkSmeltCondition(smelted)) {
-                    if (plugin.getJobManager().applyProgress(player, playerData, dailyJob, objective, amount)) {
-                        return; // la collection de jobs peut changer : on sort
+        synchronized (playerData) {
+            for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
+                if (dailyJob.isCompleted()) continue;
+                for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
+                    if (objective.getAction() == JobAction.SMELT && !dailyJob.isObjectiveCompleted(objective.getId())
+                        && objective.checkSmeltCondition(smelted)) {
+                        if (plugin.getJobManager().applyProgress(player, playerData, dailyJob, objective, amount)) {
+                            return; // la collection de jobs peut changer : on sort
+                        }
                     }
                 }
             }
@@ -117,26 +118,8 @@ public class InventoryListener implements Listener {
     public void onInventoryDrag(InventoryDragEvent event) {
         // Un glisser-déposer sur le menu y laisserait des objets, perdus à la fermeture
         Inventory top = event.getView().getTopInventory();
-        if (top.getHolder() instanceof CustomMenuHolder && event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
+        if (top.getHolder(false) instanceof CustomMenuHolder && event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
             event.setCancelled(true);
         }
-    }
-
-    @EventHandler
-    public void onInventoryClose(InventoryCloseEvent event) {
-        if (!(event.getPlayer() instanceof Player)) {
-            return;
-        }
-        // Player player = (Player) event.getPlayer();
-        InventoryHolder holder = event.getInventory().getHolder();
-
-        if (holder instanceof JobsMenu) {
-            // ((JobsMenu) holder).onClose(player); // Si des actions sont nécessaires à la fermeture
-            // Par exemple, si on veut sauvegarder un état ou nettoyer des choses.
-        } else if (holder instanceof ShopMenu) {
-            // ((ShopMenu) holder).onClose(player);
-        }
-        // Pas d'action spécifique à la fermeture pour l'instant.
-        // Le RealTimeUpdateTask s'occupera de ne plus mettre à jour les inventaires fermés.
     }
 }

@@ -243,11 +243,28 @@ public final class DailyLimits {
         plugin.getServer().getScheduler().runTaskLater(plugin, this::save, SAVE_DELAY_TICKS);
     }
 
-    /** Écrit le fichier (thread principal, fichier de quelques Ko). Appelé aussi à l'arrêt du plugin. */
-    public void save() {
+    /** Compteurs pris sur le fil principal, fichier écrit par le fil des fichiers du plugin. */
+    private void save() {
         saveScheduled = false;
+        String text = fileText();
+        if (text != null) {
+            plugin.fileWriter().execute(() -> write(text));
+        }
+    }
+
+    /** Écrit le fichier tout de suite (arrêt du plugin). */
+    public void saveNow() {
+        saveScheduled = false;
+        String text = fileText();
+        if (text != null) {
+            write(text);
+        }
+    }
+
+    /** Contenu de daily_limits.yml, null en mode réseau (les compteurs sont en base). Fil principal. */
+    private String fileText() {
         if (shared != null) {
-            return;
+            return null;
         }
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("day", day);
@@ -258,8 +275,12 @@ public final class DailyLimits {
                 yaml.set(path + "." + Kind.SOLD.key, item.getValue()[1]);
             }
         }
+        return yaml.saveToString();
+    }
+
+    private void write(String text) {
         try {
-            yaml.save(file);
+            java.nio.file.Files.writeString(file.toPath(), text, java.nio.charset.StandardCharsets.UTF_8);
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, "Impossible d'enregistrer daily_limits.yml", e);
         }

@@ -3,7 +3,7 @@ package org.Cry_Legende.sHJobs.utils;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
+import org.Cry_Legende.sHJobs.config.Messages;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
@@ -19,6 +19,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Construction des objets des menus. Les noms et lignes de description passent par l'API texte « héritée » (codes §) :
+ * la version Adventure met en italique les noms des objets qui n'ont pas de style, ce qui changerait l'aspect des
+ * menus. Ces méthodes sont dépréciées sans date de retrait.
+ */
+@SuppressWarnings("deprecation")
 public class ItemBuilder {
 
     private ItemStack itemStack;
@@ -49,7 +55,7 @@ public class ItemBuilder {
         if (name == null) return this;
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+            meta.setDisplayName(Messages.translate(name));
             itemStack.setItemMeta(meta);
         }
         return this;
@@ -60,7 +66,7 @@ public class ItemBuilder {
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
             meta.setLore(lore.stream()
-                .map(line -> ChatColor.translateAlternateColorCodes('&', line))
+                .map(Messages::translate)
                 .collect(Collectors.toList()));
             itemStack.setItemMeta(meta);
         }
@@ -75,7 +81,7 @@ public class ItemBuilder {
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
             List<String> currentLore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
-            currentLore.add(ChatColor.translateAlternateColorCodes('&', line));
+            currentLore.add(Messages.translate(line));
             meta.setLore(currentLore);
             itemStack.setItemMeta(meta);
         }

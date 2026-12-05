@@ -17,8 +17,10 @@ import java.util.stream.Collectors;
 public class JobManager {
 
     private final SHJobs plugin;
-    private final Map<String, JobTemplate> jobTemplates;
-    // Remplacée en entier à la rotation : lue par les fils de région (progression) et par PlaceholderAPI
+    // Remplacée d'un coup au rechargement, jamais modifiée sur place : lue par les fils de région et PlaceholderAPI
+    private volatile Map<String, JobTemplate> jobTemplates;
+    // Remplacée en entier à la rotation et aux changements d'une case, jamais modifiée sur place (liste non modifiable,
+    // cases vides = null) : lue par les fils de région (progression) et par PlaceholderAPI
     private volatile List<String> currentDailyJobTemplateIds;
     // Jour de la rotation en cours, noté dans chaque quête donnée : une quête d'un autre jour est à refaire
     private volatile LocalDate rotationDay;
@@ -34,9 +36,14 @@ public class JobManager {
 
     public JobManager(SHJobs plugin) {
         this.plugin = plugin;
-        this.jobTemplates = new HashMap<>();
-        this.currentDailyJobTemplateIds = new ArrayList<>(Collections.nCopies(6, null));
+        this.jobTemplates = Map.of();
+        this.currentDailyJobTemplateIds = frozen(Collections.nCopies(6, null));
         this.placedBlocks = new PlacedBlocks(plugin);
+    }
+
+    /** Copie non modifiable d'une liste d'identifiants (les cases vides restent null). */
+    private static List<String> frozen(List<String> ids) {
+        return Collections.unmodifiableList(new ArrayList<>(ids));
     }
 
     public PlacedBlocks getPlacedBlocks() {
@@ -107,21 +114,20 @@ public class JobManager {
      * Charge tous les modèles de jobs depuis le fichier de configuration.
      */
     public void loadJobTemplates() {
-        jobTemplates.clear();
-        walkObjectives = false;
         ConfigurationSection templatesSection = plugin.getConfigManager().getJobTemplatesSection();
+        Map<String, JobTemplate> loaded = new LinkedHashMap<>();
         if (templatesSection == null) {
             plugin.getLogger().warning("No 'job_templates' section found in config.yml.");
-            return;
-        }
+        } else {
+            for (String templateId : templatesSection.getKeys(false)) {
+                ConfigurationSection templateConfig = templatesSection.getConfigurationSection(templateId);
+                if (templateConfig == null) continue;
 
-        for (String templateId : templatesSection.getKeys(false)) {
-            ConfigurationSection templateConfig = templatesSection.getConfigurationSection(templateId);
-            if (templateConfig == null) continue;
-
-            Optional<JobTemplate> templateOpt = JobTemplate.fromConfig(plugin, templateId, templateConfig);
-            templateOpt.ifPresent(template -> jobTemplates.put(template.getId(), template));
+                Optional<JobTemplate> templateOpt = JobTemplate.fromConfig(plugin, templateId, templateConfig);
+                templateOpt.ifPresent(template -> loaded.put(template.getId(), template));
+            }
         }
+        jobTemplates = Collections.unmodifiableMap(loaded);
         walkObjectives = jobTemplates.values().stream()
             .anyMatch(template -> template.getObjectives().stream().anyMatch(obj -> obj.getAction() == JobAction.WALK));
         checkRequirements();
@@ -164,7 +170,7 @@ public class JobManager {
     }
 
     public Collection<JobTemplate> getAllJobTemplates() {
-        return Collections.unmodifiableCollection(jobTemplates.values());
+        return jobTemplates.values();
     }
 
     /**
@@ -174,7 +180,7 @@ public class JobManager {
     public void selectNewDailyJobs(LocalDate day) {
         List<String> newJobIds = pickDailyJobIds();
         this.rotationDay = day;
-        this.currentDailyJobTemplateIds = newJobIds;
+        this.currentDailyJobTemplateIds = frozen(newJobIds);
         if (jobTemplates.isEmpty()) {
             return;
         }
@@ -284,15 +290,16 @@ public class JobManager {
         return templates.get(templates.size() - 1);
     }
 
+    /** Les 6 quêtes de la rotation (liste non modifiable, case vide = null). */
     public List<String> getCurrentDailyJobTemplateIds() {
-        return new ArrayList<>(currentDailyJobTemplateIds);
+        return currentDailyJobTemplateIds;
     }
 
     /** Rotation enregistrée (fichier d'état ou base partagée) : les 6 quêtes du jour {@code day}. */
     public void setCurrentDailyJobIds(List<String> ids, LocalDate day) {
         if (ids != null && ids.size() == 6) {
             this.rotationDay = day;
-            this.currentDailyJobTemplateIds = new ArrayList<>(ids);
+            this.currentDailyJobTemplateIds = frozen(ids);
         } else if (ids != null) {
             plugin.getLogger().warning("Attempted to set current daily job IDs with an invalid list (size: " + ids.size() + "). Retaining old or default.");
             if (this.currentDailyJobTemplateIds.stream().allMatch(Objects::isNull)) {
@@ -315,13 +322,15 @@ public class JobManager {
      * @param playerData Les données du joueur à qui assigner les jobs.
      */
     public void assignDailyJobsToPlayer(PlayerData playerData) {
-        playerData.clearDailyJobs();
-        for (String templateId : currentDailyJobTemplateIds) {
-            if (templateId == null) continue;
-            getJobTemplate(templateId).ifPresent(template -> {
-                JobTemplate given = templateFor(playerData, template);
-                playerData.addOrUpdateDailyJob(newDailyJob(playerData, given));
-            });
+        synchronized (playerData) {
+            playerData.clearDailyJobs();
+            for (String templateId : currentDailyJobTemplateIds) {
+                if (templateId == null) continue;
+                getJobTemplate(templateId).ifPresent(template -> {
+                    JobTemplate given = templateFor(playerData, template);
+                    playerData.addOrUpdateDailyJob(newDailyJob(playerData, given));
+                });
+            }
         }
     }
 
@@ -436,6 +445,12 @@ public class JobManager {
      * commencée ou finie ne change plus de la journée. Thread principal.
      */
     public void reviewRequirements(PlayerData playerData) {
+        synchronized (playerData) {
+            reviewRequirementsLocked(playerData);
+        }
+    }
+
+    private void reviewRequirementsLocked(PlayerData playerData) {
         for (int i = 0; i < currentDailyJobTemplateIds.size(); i++) {
             String templateId = currentDailyJobTemplateIds.get(i);
             JobTemplate rotation = templateId != null ? jobTemplates.get(templateId) : null;
@@ -477,11 +492,13 @@ public class JobManager {
      * revient à x1 tout de suite, sans attendre la rotation suivante.
      */
     public void rebindDailyJobs(PlayerData playerData) {
-        for (DailyJob job : List.copyOf(playerData.getActiveDailyJobs().values())) {
-            JobTemplate fresh = jobTemplates.getOrDefault(job.getTemplate().getId(), job.getTemplate());
-            double scale = tierIgnoredJobs.contains(fresh.getJobType()) ? 1.0 : job.getScale();
-            if (fresh != job.getTemplate() || scale != job.getScale()) {
-                playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale, job.getDay()));
+        synchronized (playerData) {
+            for (DailyJob job : List.copyOf(playerData.getActiveDailyJobs().values())) {
+                JobTemplate fresh = jobTemplates.getOrDefault(job.getTemplate().getId(), job.getTemplate());
+                double scale = tierIgnoredJobs.contains(fresh.getJobType()) ? 1.0 : job.getScale();
+                if (fresh != job.getTemplate() || scale != job.getScale()) {
+                    playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale, job.getDay()));
+                }
             }
         }
     }
@@ -492,10 +509,11 @@ public class JobManager {
      * Thread principal, joueur connecté.
      */
     public void settleReachedGoals(Player player, PlayerData playerData) {
-        for (DailyJob job : List.copyOf(playerData.getActiveDailyJobs().values())) {
-            if (job.checkOverallCompletion()) {
-                announceJobCompleted(player, playerData, job);
-                giveJobCompletionRewards(player, job);
+        synchronized (playerData) {
+            for (DailyJob job : List.copyOf(playerData.getActiveDailyJobs().values())) {
+                if (job.checkOverallCompletion()) {
+                    completeJob(player, playerData, job);
+                }
             }
         }
     }
@@ -510,10 +528,10 @@ public class JobManager {
      */
     public boolean applyProgress(Player player, PlayerData playerData, DailyJob dailyJob, JobObjective objective, int amount) {
         DailyJob.Step step = dailyJob.addProgress(objective.getId(), amount);
+        playerData.markDirty();
         ConfigManager config = plugin.getConfigManager();
         if (step.jobCompleted()) {
-            announceJobCompleted(player, playerData, dailyJob);
-            giveJobCompletionRewards(player, dailyJob);
+            completeJob(player, playerData, dailyJob);
             return true;
         }
         if (step.objectiveCompleted()) {
@@ -557,17 +575,140 @@ public class JobManager {
     }
 
     /**
-     * Titre du bloc de fin de quête (jobs.job_completed) : métier, quête et compte des quêtes du jour terminées. Les
-     * lignes de gain (rewards.*) suivent, envoyées par giveJobCompletionRewards.
+     * Ce qu'a rapporté une quête finie, décidé sous le verrou du joueur au moment où elle se termine.
+     *
+     * @param done   quêtes du jour terminées, celle-ci comprise
+     * @param total  quêtes du jour du joueur
+     * @param bonus  points du bonus des quêtes du jour, 0 si cette quête ne l'a pas déclenché
+     * @param slots  cases de la rotation (pour le message du bonus)
      */
-    private void announceJobCompleted(Player player, PlayerData playerData, DailyJob dailyJob) {
+    private record Reward(DailyJob job, long exp, int levelBefore, int levelAfter, int points, int done, int total, int bonus, int slots) {
+    }
+
+    /**
+     * Fin d'une quête : l'XP, les points et le bonus des quêtes du jour sont payés tout de suite dans les données du
+     * joueur (sûr depuis un fil de région), puis le fil principal annonce la fin, joue le son et lance les commandes.
+     * Le bonus est décidé sous le verrou du joueur : deux quêtes finies en même temps ne le paient qu'une fois, et un
+     * joueur qui se déconnecte juste après ne perd rien.
+     */
+    private void completeJob(Player player, PlayerData playerData, DailyJob dailyJob) {
+        Reward reward = payRewards(playerData, dailyJob);
+        plugin.getServer().getScheduler().runTask(plugin, () -> announce(player, playerData, reward));
+    }
+
+    private Reward payRewards(PlayerData playerData, DailyJob dailyJob) {
+        synchronized (playerData) {
+            JobTemplate template = dailyJob.getTemplate();
+            JobType type = template.getJobType();
+            int levelBefore = playerData.getLevel(type);
+            long exp = dailyJob.getRewardExp();
+            if (exp > 0) {
+                playerData.addExperience(type, exp);
+            }
+            int levelAfter = playerData.getLevel(type);
+            int points = template.getRewardJobPoints();
+            if (points > 0) {
+                playerData.addJobPoints(points);
+            }
+            int[] tally = dailyTally(playerData);
+            int bonus = 0;
+            int slots = 0;
+            int bonusPoints = plugin.getConfigManager().getRawConfig().getInt("general.all_daily_jobs_bonus_points", 0);
+            if (bonusPoints > 0) {
+                slots = (int) currentDailyJobTemplateIds.stream().filter(Objects::nonNull).count();
+                if (slots > 0 && allDailyJobsCompleted(playerData)) {
+                    playerData.addJobPoints(bonusPoints);
+                    bonus = bonusPoints;
+                }
+            }
+            return new Reward(dailyJob, exp, levelBefore, levelAfter, points, tally[0], tally[1], bonus, slots);
+        }
+    }
+
+    /** Vrai si le joueur a fini la quête de chaque case de la rotation (la sienne ou son remplacement). */
+    private boolean allDailyJobsCompleted(PlayerData playerData) {
+        List<String> slots = currentDailyJobTemplateIds;
+        for (int i = 0; i < slots.size(); i++) {
+            if (slots.get(i) == null) continue;
+            Optional<DailyJob> job = dailyJobForSlot(playerData, i);
+            if (job.isEmpty() || !job.get().isCompleted()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Annonce d'une quête finie, sur le fil principal : titre du bloc (jobs.job_completed, avec le compte des quêtes du
+     * jour), lignes de gain (rewards.*), commandes et message de la quête, son, puis le bonus des quêtes du jour.
+     * Les gains sont déjà dans les données du joueur ; s'il s'est déconnecté entre-temps, seules les lignes de
+     * SHLogs et son rang sont mis à jour.
+     */
+    private void announce(Player player, PlayerData playerData, Reward reward) {
+        JobTemplate template = reward.job().getTemplate();
+        JobType type = template.getJobType();
         ConfigManager config = plugin.getConfigManager();
-        int[] tally = dailyTally(playerData);
+        logLevelUps(player, type, reward.levelBefore(), reward.levelAfter());
+        plugin.getLeaderboardManager().updatePlayerRank(playerData.getPlayerUUID(), type);
+        if (!player.isOnline()) {
+            if (!template.getRewardCommands().isEmpty()) {
+                plugin.getLogger().info("Commands of job " + template.getId() + " not run: " + player.getName() + " left before the reward.");
+            }
+            return;
+        }
         plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
-            "%job_type%", config.plainText(dailyJob.getTemplate().getJobType().getDisplayName()),
-            "%job_name%", config.plainText(dailyJob.getTemplate().getDisplayName()),
-            "%done%", String.valueOf(Math.max(1, tally[0])),
-            "%total%", String.valueOf(Math.max(Math.max(1, tally[0]), tally[1])));
+            "%job_type%", config.plainText(type.getDisplayName()),
+            "%job_name%", config.plainText(template.getDisplayName()),
+            "%done%", String.valueOf(Math.max(1, reward.done())),
+            "%total%", String.valueOf(Math.max(Math.max(1, reward.done()), reward.total())));
+
+        boolean leveledUp = reward.levelAfter() > reward.levelBefore();
+        boolean milestone = leveledUp && reachedMilestone(type, reward.levelBefore(), reward.levelAfter());
+        if (reward.exp() > 0) {
+            plugin.getMessages().sendPlayerMessage(player, "rewards.exp_gained",
+                "%job_type%", type.getDisplayName(),
+                "%amount%", String.valueOf(reward.exp()));
+            if (leveledUp) {
+                plugin.getMessages().sendPlayerMessage(player, "rewards.level_up",
+                    "%job_type%", type.getDisplayName(),
+                    "%level%", String.valueOf(reward.levelAfter()));
+            }
+        }
+        if (reward.points() > 0) {
+            plugin.getMessages().sendPlayerMessage(player, "rewards.points_gained",
+                "%amount%", String.valueOf(reward.points()));
+        }
+
+        String playerName = player.getName();
+        for (String command : template.getRewardCommands()) {
+            String processedCommand = command.replace("%player%", playerName)
+                .replace("%job_name%", template.getDisplayName());
+            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), processedCommand);
+        }
+        if (template.getRewardMessageOnComplete() != null && !template.getRewardMessageOnComplete().isEmpty()) {
+            String message = template.getRewardMessageOnComplete()
+                .replace("%player%", playerName)
+                .replace("%job_name%", template.getDisplayName());
+            player.sendMessage(plugin.getMessages().colorize(message));
+        }
+        // Un niveau gagné remplace le son de fin de quête : un seul son par récompense.
+        // Un niveau qui est un palier important (level_tiers, niveau maximum) a son propre son.
+        String levelUpName = milestone ? config.getLevelUpMilestoneSound() : config.getLevelUpSound();
+        SoundUtil.Spec levelUpSound = leveledUp ? SoundUtil.parse(levelUpName) : null;
+        if (leveledUp && (levelUpName == null || levelUpName.isBlank() || levelUpName.trim().equalsIgnoreCase("none"))) {
+            // son de niveau vidé dans la config : aucun son, la fin de quête ne parle pas à sa place
+        } else if (levelUpSound != null) {
+            player.playSound(player.getLocation(), levelUpSound.sound(), levelUpSound.volume(), levelUpSound.pitch());
+        } else {
+            template.getRewardSoundOnComplete().ifPresent(sound ->
+                player.playSound(player.getLocation(), sound, template.getRewardSoundVolume(), template.getRewardSoundPitch()));
+        }
+
+        if (reward.bonus() > 0) {
+            plugin.getMessages().sendPlayerMessage(player, "rewards.all_daily_completed",
+                "%amount%", String.valueOf(reward.bonus()),
+                "%count%", String.valueOf(reward.slots()));
+        }
     }
 
     /**
@@ -602,25 +743,25 @@ public class JobManager {
             return false;
         }
 
+        List<String> ids = new ArrayList<>(this.currentDailyJobTemplateIds);
         if (newTemplateId != null) {
             if (!jobTemplates.containsKey(newTemplateId)) {
                 plugin.getLogger().warning("Cannot change daily job: Template ID '" + newTemplateId + "' not found.");
                 return false;
             }
-            this.currentDailyJobTemplateIds.set(slotIndex, newTemplateId);
-        } else if (oneJobPerType && this.currentDailyJobTemplateIds.get(slotIndex) != null
-            && jobTemplates.containsKey(this.currentDailyJobTemplateIds.get(slotIndex))) {
+            ids.set(slotIndex, newTemplateId);
+        } else if (oneJobPerType && ids.get(slotIndex) != null && jobTemplates.containsKey(ids.get(slotIndex))) {
             // Tirage dans le même métier que la quête remplacée
-            String current = this.currentDailyJobTemplateIds.get(slotIndex);
-            Set<String> excluded = new HashSet<>(this.currentDailyJobTemplateIds.stream().filter(Objects::nonNull).toList());
+            String current = ids.get(slotIndex);
+            Set<String> excluded = new HashSet<>(ids.stream().filter(Objects::nonNull).toList());
             List<JobTemplate> sameType = templatesOf(jobTemplates.get(current).getJobType(), excluded);
             JobTemplate selected = selectWeightedRandom(sameType);
-            this.currentDailyJobTemplateIds.set(slotIndex, selected != null ? selected.getId() : current);
+            ids.set(slotIndex, selected != null ? selected.getId() : current);
         } else {
             List<JobTemplate> availableForSlot = drawable();
             for (int i = 0; i < 6; i++) {
                 if (i == slotIndex) continue;
-                String existingId = this.currentDailyJobTemplateIds.get(i);
+                String existingId = ids.get(i);
                 if (existingId != null) {
                     availableForSlot.removeIf(jt -> jt.getId().equals(existingId));
                 }
@@ -629,89 +770,14 @@ public class JobManager {
                 availableForSlot = drawable();
             }
             JobTemplate selectedRandom = selectWeightedRandom(availableForSlot);
-            this.currentDailyJobTemplateIds.set(slotIndex, selectedRandom != null ? selectedRandom.getId() : null);
+            ids.set(slotIndex, selectedRandom != null ? selectedRandom.getId() : null);
         }
+        this.currentDailyJobTemplateIds = frozen(ids);
 
-        plugin.getLogger().info("Daily job for slot " + (slotIndex + 1) + " administratively changed to: " + (this.currentDailyJobTemplateIds.get(slotIndex) != null ? this.currentDailyJobTemplateIds.get(slotIndex) : "EMPTY"));
+        plugin.getLogger().info("Daily job for slot " + (slotIndex + 1) + " administratively changed to: " + (ids.get(slotIndex) != null ? ids.get(slotIndex) : "EMPTY"));
         plugin.getPlayerCache().assignNewDailyJobsToAll();
         plugin.saveServerState();
         return true;
-    }
-
-    /**
-     * Donne les récompenses à un joueur pour avoir terminé un job.
-     *
-     * @param player   Le joueur à récompenser.
-     * @param dailyJob Le job terminé.
-     */
-    public void giveJobCompletionRewards(Player player, DailyJob dailyJob) {
-        // Appelé depuis le thread d'un monde (mort d'un mob) : récompenses et commandes console sur le thread principal
-        if (!SHJobs.onServerThread()) {
-            plugin.getServer().getScheduler().runTask(plugin, () -> giveJobCompletionRewards(player, dailyJob));
-            return;
-        }
-        if (player == null || !player.isOnline() || dailyJob == null || !dailyJob.isCompleted()) {
-            return;
-        }
-        JobTemplate template = dailyJob.getTemplate();
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) return;
-
-        boolean leveledUp = false;
-        boolean milestone = false;
-        long rewardExp = dailyJob.getRewardExp();
-        if (rewardExp > 0) {
-            int levelBefore = playerData.getLevel(template.getJobType());
-            playerData.addExperience(template.getJobType(), rewardExp);
-            int levelAfter = playerData.getLevel(template.getJobType());
-            logLevelUps(player, template.getJobType(), levelBefore, levelAfter);
-            plugin.getMessages().sendPlayerMessage(player, "rewards.exp_gained",
-                "%job_type%", template.getJobType().getDisplayName(),
-                "%amount%", String.valueOf(rewardExp));
-            leveledUp = levelAfter > levelBefore;
-            milestone = leveledUp && reachedMilestone(template.getJobType(), levelBefore, levelAfter);
-            if (leveledUp) {
-                plugin.getMessages().sendPlayerMessage(player, "rewards.level_up",
-                    "%job_type%", template.getJobType().getDisplayName(),
-                    "%level%", String.valueOf(levelAfter));
-            }
-        }
-        if (template.getRewardJobPoints() > 0) {
-            playerData.addJobPoints(template.getRewardJobPoints());
-            plugin.getMessages().sendPlayerMessage(player, "rewards.points_gained",
-                "%amount%", String.valueOf(template.getRewardJobPoints()));
-        }
-
-        // Déclenche une mise à jour du rang du joueur pour ce métier, car son XP/niveau a changé.
-        plugin.getLeaderboardManager().updatePlayerRank(player.getUniqueId(), template.getJobType());
-
-        String playerName = player.getName();
-        for (String command : template.getRewardCommands()) {
-            String processedCommand = command.replace("%player%", playerName)
-                .replace("%job_name%", template.getDisplayName());
-            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), processedCommand);
-        }
-        if (template.getRewardMessageOnComplete() != null && !template.getRewardMessageOnComplete().isEmpty()) {
-            String message = template.getRewardMessageOnComplete()
-                .replace("%player%", playerName)
-                .replace("%job_name%", template.getDisplayName());
-            player.sendMessage(plugin.getMessages().colorize(message));
-        }
-        // Un niveau gagné remplace le son de fin de quête : un seul son par récompense.
-        // Un niveau qui est un palier important (level_tiers, niveau maximum) a son propre son.
-        String levelUpName = milestone ? plugin.getConfigManager().getLevelUpMilestoneSound() : plugin.getConfigManager().getLevelUpSound();
-        SoundUtil.Spec levelUpSound = leveledUp ? SoundUtil.parse(levelUpName) : null;
-        if (leveledUp && (levelUpName == null || levelUpName.isBlank() || levelUpName.trim().equalsIgnoreCase("none"))) {
-            // son de niveau vidé dans la config : aucun son, la fin de quête ne parle pas à sa place
-        } else if (levelUpSound != null) {
-            player.playSound(player.getLocation(), levelUpSound.sound(), levelUpSound.volume(), levelUpSound.pitch());
-        } else {
-            template.getRewardSoundOnComplete().ifPresent(sound -> {
-                player.playSound(player.getLocation(), sound, template.getRewardSoundVolume(), template.getRewardSoundPitch());
-            });
-        }
-
-        giveAllDailyCompletedBonus(player, playerData);
     }
 
     /**
@@ -742,32 +808,5 @@ public class JobManager {
                 "%level%", String.valueOf(level),
                 "%job%", plugin.getConfigManager().plainText(jobType.getDisplayName()));
         }
-    }
-
-    /**
-     * Bonus de points quand le joueur vient de terminer la dernière des quêtes du jour
-     * ({@code general.all_daily_jobs_bonus_points}, 0 = désactivé). Appelé à chaque fin de quête :
-     * le bonus tombe une seule fois, au moment où la dernière quête se termine.
-     */
-    private void giveAllDailyCompletedBonus(Player player, PlayerData playerData) {
-        int bonus = plugin.getConfigManager().getRawConfig().getInt("general.all_daily_jobs_bonus_points", 0);
-        if (bonus <= 0) {
-            return;
-        }
-        List<String> today = currentDailyJobTemplateIds.stream().filter(Objects::nonNull).toList();
-        if (today.isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < currentDailyJobTemplateIds.size(); i++) {
-            if (currentDailyJobTemplateIds.get(i) == null) continue;
-            Optional<DailyJob> job = dailyJobForSlot(playerData, i);
-            if (job.isEmpty() || !job.get().isCompleted()) {
-                return;
-            }
-        }
-        playerData.addJobPoints(bonus);
-        plugin.getMessages().sendPlayerMessage(player, "rewards.all_daily_completed",
-            "%amount%", String.valueOf(bonus),
-            "%count%", String.valueOf(today.size()));
     }
 }

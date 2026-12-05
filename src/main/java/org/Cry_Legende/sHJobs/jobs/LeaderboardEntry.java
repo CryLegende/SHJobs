@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.jobs;
 
+import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
@@ -34,7 +35,7 @@ public class LeaderboardEntry {
 
     public String getPlayerName() {
         // Retourne "Inconnu" si le nom est null (peut arriver pour des profils corrompus)
-        return playerName != null ? playerName : "Inconnu";
+        return playerName != null ? playerName : SHJobs.getInstance().getMessages().getRawMessage("papi.leaderboard_unknown_name");
     }
 
     public int getLevel() {

@@ -116,7 +116,12 @@ public class DailyJob {
     }
 
     public JobObjective getObjectiveById(String objectiveId) {
-        return template.getObjectiveById(objectiveId).orElse(null);
+        return template.objective(objectiveId);
+    }
+
+    /** Copie détachée (progression et état du moment), pour l'écriture en base. */
+    public DailyJob copy() {
+        return new DailyJob(template, objectiveProgress, completed.get(), scale, day);
     }
 
     /**
@@ -124,8 +129,10 @@ public class DailyJob {
      * de région) se suivent, chacun voit sa propre progression d'avant et d'après.
      */
     public Step addProgress(String objectiveId, int amount) {
-        JobObjective objective = template.getObjectiveById(objectiveId)
-            .orElseThrow(() -> new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId()));
+        JobObjective objective = template.objective(objectiveId);
+        if (objective == null) {
+            throw new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId());
+        }
         int required = getRequired(objective);
         if (completed.get()) {
             int progress = getProgress(objectiveId);
@@ -143,8 +150,10 @@ public class DailyJob {
 
     /** Définit la progression pour un objectif spécifique. */
     public void setProgress(String objectiveId, int progress) {
-        JobObjective objective = template.getObjectiveById(objectiveId)
-            .orElseThrow(() -> new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId()));
+        JobObjective objective = template.objective(objectiveId);
+        if (objective == null) {
+            throw new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId());
+        }
         int required = getRequired(objective);
         if (progress < required) {
             completed.set(false);
@@ -155,7 +164,7 @@ public class DailyJob {
     }
 
     public boolean isObjectiveCompleted(String objectiveId) {
-        JobObjective objective = template.getObjectiveById(objectiveId).orElse(null);
+        JobObjective objective = template.objective(objectiveId);
         if (objective == null) return false;
         return getProgress(objectiveId) >= getRequired(objective);
     }
@@ -188,7 +197,7 @@ public class DailyJob {
     }
 
     public String getFormattedProgress(String objectiveId) {
-        JobObjective objective = template.getObjectiveById(objectiveId).orElse(null);
+        JobObjective objective = template.objective(objectiveId);
         if (objective == null) return "N/A";
         return getProgress(objectiveId) + "/" + getRequired(objective);
     }

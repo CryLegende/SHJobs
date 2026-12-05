@@ -19,8 +19,9 @@ import java.util.stream.Collectors;
 public class ShopManager {
 
     private final SHJobs plugin;
-    private final Map<String, ShopItem> allShopItems;
-    private List<String> currentDailyShopItemIds;
+    // Remplacés d'un coup (rechargement, rotation, changement d'une case), jamais modifiés sur place
+    private volatile Map<String, ShopItem> allShopItems;
+    private volatile List<String> currentDailyShopItemIds;
 
     /**
      * Enum pour un retour de statut clair lors de la vérification d'un achat,
@@ -34,23 +35,29 @@ public class ShopManager {
 
     public ShopManager(SHJobs plugin) {
         this.plugin = plugin;
-        this.allShopItems = new HashMap<>();
-        this.currentDailyShopItemIds = new ArrayList<>(Collections.nCopies(6, null));
+        this.allShopItems = Map.of();
+        this.currentDailyShopItemIds = frozen(Collections.nCopies(6, null));
+    }
+
+    /** Copie non modifiable d'une liste d'identifiants (les cases vides restent null). */
+    private static List<String> frozen(List<String> ids) {
+        return Collections.unmodifiableList(new ArrayList<>(ids));
     }
 
     public void loadShopItems() {
-        allShopItems.clear();
         ConfigurationSection itemsSection = plugin.getConfigManager().getShopItemsSection();
+        Map<String, ShopItem> loaded = new LinkedHashMap<>();
         if (itemsSection == null) {
             plugin.getLogger().warning("No 'shop_items' section found in config.yml.");
-            return;
+        } else {
+            for (String itemId : itemsSection.getKeys(false)) {
+                ConfigurationSection itemConfig = itemsSection.getConfigurationSection(itemId);
+                if (itemConfig == null) continue;
+                Optional<ShopItem> itemOpt = ShopItem.fromConfig(plugin, itemId, itemConfig);
+                itemOpt.ifPresent(item -> loaded.put(item.getId(), item));
+            }
         }
-        for (String itemId : itemsSection.getKeys(false)) {
-            ConfigurationSection itemConfig = itemsSection.getConfigurationSection(itemId);
-            if (itemConfig == null) continue;
-            Optional<ShopItem> itemOpt = ShopItem.fromConfig(plugin, itemId, itemConfig);
-            itemOpt.ifPresent(item -> allShopItems.put(item.getId(), item));
-        }
+        allShopItems = Collections.unmodifiableMap(loaded);
         plugin.getLogger().info("Loaded " + allShopItems.size() + " shop item templates.");
     }
 
@@ -188,6 +195,8 @@ public class ShopManager {
 
         playerData.removeJobPoints(totalCost);
         plugin.getDailyLimits().add(player.getUniqueId(), item.getId(), DailyLimits.Kind.BOUGHT, quantityToBuy);
+        // Points pris : écrits tout de suite, un arrêt brutal ne doit pas les rendre alors que l'objet est donné
+        plugin.getPlayerCache().saveSoon(player.getUniqueId());
 
         String playerName = player.getName();
         for (int i = 0; i < quantityToBuy; i++) {
@@ -221,7 +230,7 @@ public class ShopManager {
         plugin.getConfigManager().playSound(player, "shop_purchase_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
         // Rafraîchir le menu pour mettre à jour l'affichage
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
+        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
             plugin.getMenuManager().openShopMenu(player);
         }
     }
@@ -270,6 +279,7 @@ public class ShopManager {
             removeMatching(player, itemToSell, amountToSell);
             playerData.addJobPoints(shopItemEntry.getSellPoints());
             plugin.getDailyLimits().add(player.getUniqueId(), shopItemEntry.getId(), DailyLimits.Kind.SOLD, 1);
+            plugin.getPlayerCache().saveSoon(player.getUniqueId());
 
             String soldItemName = itemToSell.hasItemMeta() && itemToSell.getItemMeta().hasDisplayName() ? itemToSell.getItemMeta().getDisplayName() : shopItemEntry.getDisplayName();
             plugin.getConfigManager().writeLog("shop_sale", "boutique",
@@ -289,7 +299,7 @@ public class ShopManager {
         }
 
         // Rafraîchir le menu pour mettre à jour le solde de points
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
+        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
             plugin.getMenuManager().openShopMenu(player);
         }
     }
@@ -338,6 +348,7 @@ public class ShopManager {
 
         long totalPoints = (long) shopItemEntry.getSellPoints() * sales;
         playerData.addJobPoints(totalPoints);
+        plugin.getPlayerCache().saveSoon(player.getUniqueId());
 
         String soldItemName = itemToSell.hasItemMeta() && itemToSell.getItemMeta().hasDisplayName() ? itemToSell.getItemMeta().getDisplayName() : shopItemEntry.getDisplayName();
         plugin.getConfigManager().writeLog("shop_sale", "boutique",
@@ -353,7 +364,7 @@ public class ShopManager {
 
         plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
+        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
             plugin.getMenuManager().openShopMenu(player);
         }
     }
@@ -426,12 +437,12 @@ public class ShopManager {
     }
 
     public Collection<ShopItem> getAllShopItemTemplates() {
-        return Collections.unmodifiableCollection(allShopItems.values());
+        return allShopItems.values();
     }
 
     public void selectNewDailyShopItems() {
         List<String> newShopItemIds = pickDailyShopItemIds();
-        this.currentDailyShopItemIds = newShopItemIds;
+        this.currentDailyShopItemIds = frozen(newShopItemIds);
         if (allShopItems.isEmpty()) {
             return;
         }
@@ -486,13 +497,14 @@ public class ShopManager {
         return items.get(items.size() - 1);
     }
 
+    /** Les 6 articles du jour (liste non modifiable, case vide = null). */
     public List<String> getCurrentDailyShopItemIds() {
-        return new ArrayList<>(currentDailyShopItemIds);
+        return currentDailyShopItemIds;
     }
 
     public void setCurrentDailyShopItemIds(List<String> ids) {
         if (ids != null && ids.size() == 6) {
-            this.currentDailyShopItemIds = new ArrayList<>(ids);
+            this.currentDailyShopItemIds = frozen(ids);
         } else if (ids != null) {
             plugin.getLogger().warning("Attempted to set current daily shop item IDs with an invalid list (size: " + ids.size() + "). Retaining old or default.");
             if (this.currentDailyShopItemIds.stream().allMatch(Objects::isNull)) {
@@ -506,6 +518,7 @@ public class ShopManager {
 
     public boolean changeShopItem(int slotIndex, String newItemId) {
         if (slotIndex < 0 || slotIndex >= 6) return false;
+        List<String> ids = new ArrayList<>(this.currentDailyShopItemIds);
         ShopItem newItem = null;
         if (newItemId != null) {
             newItem = allShopItems.get(newItemId);
@@ -513,12 +526,12 @@ public class ShopManager {
                 plugin.getLogger().warning("Cannot change shop item: Template ID '" + newItemId + "' not found.");
                 return false;
             }
-            this.currentDailyShopItemIds.set(slotIndex, newItem.getId());
+            ids.set(slotIndex, newItem.getId());
         } else {
             List<ShopItem> availableForSlot = new ArrayList<>(allShopItems.values());
             for (int i = 0; i < 6; i++) {
                 if (i == slotIndex) continue;
-                String existingId = this.currentDailyShopItemIds.get(i);
+                String existingId = ids.get(i);
                 if (existingId != null) {
                     availableForSlot.removeIf(si -> si.getId().equals(existingId));
                 }
@@ -527,13 +540,10 @@ public class ShopManager {
                 availableForSlot = new ArrayList<>(allShopItems.values());
             }
             ShopItem selectedRandom = selectWeightedRandom(availableForSlot);
-            if (selectedRandom != null) {
-                this.currentDailyShopItemIds.set(slotIndex, selectedRandom.getId());
-            } else {
-                this.currentDailyShopItemIds.set(slotIndex, null);
-            }
+            ids.set(slotIndex, selectedRandom != null ? selectedRandom.getId() : null);
         }
-        plugin.getLogger().info("Daily shop item for slot " + slotIndex + " administratively changed to: " + (this.currentDailyShopItemIds.get(slotIndex) != null ? this.currentDailyShopItemIds.get(slotIndex) : "EMPTY"));
+        this.currentDailyShopItemIds = frozen(ids);
+        plugin.getLogger().info("Daily shop item for slot " + slotIndex + " administratively changed to: " + (ids.get(slotIndex) != null ? ids.get(slotIndex) : "EMPTY"));
         plugin.saveServerState();
         return true;
     }

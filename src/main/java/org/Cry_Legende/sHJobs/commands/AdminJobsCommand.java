@@ -4,6 +4,8 @@ import org.Cry_Legende.sHJobs.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.Cry_Legende.sHJobs.jobs.JobTemplate;
+import org.Cry_Legende.sHJobs.data.PlayerData;
+import org.Cry_Legende.sHJobs.data.StorageManager;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -222,44 +225,28 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
         UUID targetId = target.getUniqueId();
-        if (plugin.getPlayerCache().getPlayerData(targetId) != null) {
-            // Déconnexion en cours d'enregistrement : ses données en mémoire écraseraient la modification
+        if (plugin.getPlayerCache().isInMemory(targetId)) {
+            // Déconnexion en cours d'enregistrement ou connexion en cours de lecture
             plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", targetName);
             return;
         }
-        plugin.getStorageManager().loadPlayerData(targetId).thenComposeAsync(data -> {
-            if (data == null) {
-                plugin.getMessages().sendMessage(sender, "admin.resetdaily.no_data", "%player%", targetName);
-                return java.util.concurrent.CompletableFuture.completedFuture(false);
-            }
-            Player joined = Bukkit.getPlayer(targetId);
-            if (joined != null || plugin.getPlayerCache().getPlayerData(targetId) != null) {
-                // Connecté entre-temps : ce sont ses données en mémoire qui comptent
-                if (joined != null) {
-                    renewOnline(sender, joined);
-                } else {
-                    plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", targetName);
-                }
-                return java.util.concurrent.CompletableFuture.completedFuture(false);
-            }
-            // Sans quête enregistrée, il reçoit à sa connexion celles de la rotation en cours (et ses achats repartent)
+        // Sans quête enregistrée, il reçoit à sa connexion celles de la rotation en cours
+        plugin.getStorageManager().modifyOffline(targetId, () -> plugin.getPlayerCache().isInMemory(targetId), false, data -> {
             data.clearDailyJobs();
-            return plugin.getStorageManager().savePlayerData(data).thenApply(ignored -> true);
-        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable)).whenCompleteAsync((saved, error) -> {
+            return true;
+        }).whenCompleteAsync((change, error) -> {
             if (error != null) {
                 plugin.getLogger().log(java.util.logging.Level.SEVERE, "Quêtes du jour non renouvelées pour " + targetName, error);
                 plugin.getMessages().sendMessage(sender, "admin.resetdaily.failure", "%player%", targetName);
                 return;
             }
-            if (!Boolean.TRUE.equals(saved)) {
-                return;
-            }
-            plugin.getLogger().info("Daily jobs of " + targetName + " (" + targetId + ") cleared by " + sender.getName() + ": new ones at the next join.");
-            plugin.getMessages().sendMessage(sender, "admin.resetdaily.success_offline", "%player%", targetName);
-            // Connecté pendant l'enregistrement : il a pu lire ses anciennes quêtes, on les refait en mémoire
-            Player joined = Bukkit.getPlayer(targetId);
-            if (joined != null) {
-                renewOnline(sender, joined);
+            switch (change.result()) {
+                case NO_DATA -> plugin.getMessages().sendMessage(sender, "admin.resetdaily.no_data", "%player%", targetName);
+                case IN_MEMORY -> plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", targetName);
+                default -> {
+                    plugin.getLogger().info("Daily jobs of " + targetName + " (" + targetId + ") cleared by " + sender.getName() + ": new ones at the next join.");
+                    plugin.getMessages().sendMessage(sender, "admin.resetdaily.success_offline", "%player%", targetName);
+                }
             }
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
     }
@@ -327,7 +314,7 @@ public class AdminJobsCommand implements CommandExecutor {
             }
             // Boutique ouverte : les compteurs affichés sont ceux d'avant
             Player online = target.getPlayer();
-            if (online != null && online.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) {
+            if (online != null && online.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
                 plugin.getMenuManager().openShopMenu(online);
             }
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
@@ -490,44 +477,27 @@ public class AdminJobsCommand implements CommandExecutor {
         }
 
         JobType jobType = jobTypeOpt.get();
-        plugin.getPlayerCache().loadPlayerData(target.getUniqueId()).thenAcceptAsync(playerData -> {
-            if (playerData == null) {
-                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", target.getName());
+        String targetName = nameOf(target, args[2]);
+        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+            switch (action) {
+                case "give" -> data.addExperience(jobType, amount);
+                case "remove" -> data.removeExperience(jobType, amount);
+                default -> data.setExperience(jobType, amount);
+            }
+            return true;
+        }, change -> {
+            if (change.data() == null) {
+                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", targetName);
                 return;
             }
-
-            switch (action) {
-                case "give":
-                    playerData.addExperience(jobType, amount);
-                    plugin.getMessages().sendMessage(sender, "admin.exp.give.success",
-                        "%player%", target.getName(), "%amount%", String.valueOf(amount), "%job_type%", jobType.getDisplayName());
-                    break;
-                case "remove":
-                    playerData.removeExperience(jobType, amount);
-                    plugin.getMessages().sendMessage(sender, "admin.exp.remove.success",
-                        "%player%", target.getName(), "%amount%", String.valueOf(amount), "%job_type%", jobType.getDisplayName());
-                    break;
-                case "set":
-                    playerData.setExperience(jobType, amount);
-                    playerData.recalculateLevel(jobType);
-                    plugin.getMessages().sendMessage(sender, "admin.exp.set.success",
-                        "%player%", target.getName(), "%amount%", String.valueOf(amount), "%job_type%", jobType.getDisplayName());
-                    break;
-                default:
-                    plugin.getMessages().sendMessage(sender, "admin.exp.usage", "%label%", label);
-                    return;
+            plugin.getMessages().sendMessage(sender, "admin.exp." + action + ".success",
+                "%player%", targetName, "%amount%", String.valueOf(amount), "%job_type%", jobType.getDisplayName());
+            Player onlineTarget = target.getPlayer();
+            if (onlineTarget != null) {
+                plugin.getMessages().sendPlayerMessage(onlineTarget, "player.exp_changed_by_admin",
+                    "%job_type%", jobType.getDisplayName(), "%action%", action);
             }
-            if (!target.isOnline()) {
-                plugin.getPlayerCache().savePlayerData(target.getUniqueId())
-                    .thenRun(() -> plugin.getPlayerCache().unloadPlayerData(target.getUniqueId()));
-            } else {
-                Player onlineTarget = target.getPlayer();
-                if (onlineTarget != null) {
-                    plugin.getMessages().sendPlayerMessage(onlineTarget, "player.exp_changed_by_admin",
-                        "%job_type%", jobType.getDisplayName(), "%action%", action);
-                }
-            }
-        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+        });
     }
 
     // --- LEVEL Sub-commands ---
@@ -566,27 +536,23 @@ public class AdminJobsCommand implements CommandExecutor {
             level = jobType.getMaxLevel();
         }
         final int finalLevel = level;
-
-        plugin.getPlayerCache().loadPlayerData(target.getUniqueId()).thenAcceptAsync(playerData -> {
-            if (playerData == null) {
-                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", target.getName());
+        String targetName = nameOf(target, args[2]);
+        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+            data.setLevel(jobType, finalLevel);
+            return true;
+        }, change -> {
+            if (change.data() == null) {
+                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", targetName);
                 return;
             }
-            playerData.setLevel(jobType, finalLevel);
             plugin.getMessages().sendMessage(sender, "admin.level.set.success",
-                "%player%", target.getName(), "%level%", String.valueOf(finalLevel), "%job_type%", jobType.getDisplayName());
-
-            if (!target.isOnline()) {
-                plugin.getPlayerCache().savePlayerData(target.getUniqueId())
-                    .thenRun(() -> plugin.getPlayerCache().unloadPlayerData(target.getUniqueId()));
-            } else {
-                Player onlineTarget = target.getPlayer();
-                if (onlineTarget != null) {
-                    plugin.getMessages().sendPlayerMessage(onlineTarget, "player.level_changed_by_admin",
-                        "%job_type%", jobType.getDisplayName(), "%level%", String.valueOf(finalLevel));
-                }
+                "%player%", targetName, "%level%", String.valueOf(finalLevel), "%job_type%", jobType.getDisplayName());
+            Player onlineTarget = target.getPlayer();
+            if (onlineTarget != null) {
+                plugin.getMessages().sendPlayerMessage(onlineTarget, "player.level_changed_by_admin",
+                    "%job_type%", jobType.getDisplayName(), "%level%", String.valueOf(finalLevel));
             }
-        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+        });
     }
 
     // --- POINTS Sub-commands ---
@@ -618,51 +584,37 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
 
-        plugin.getPlayerCache().loadPlayerData(target.getUniqueId()).thenAcceptAsync(playerData -> {
-            if (playerData == null) {
-                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", target.getName());
+        String targetName = nameOf(target, args[2]);
+        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> switch (action) {
+            case "give" -> {
+                data.addJobPoints(amount);
+                yield true;
+            }
+            case "remove" -> data.removeJobPoints(amount);
+            default -> {
+                data.setJobPoints(amount);
+                yield true;
+            }
+        }, change -> {
+            if (change.data() == null) {
+                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", targetName);
                 return;
             }
-
-            switch (action) {
-                case "give":
-                    playerData.addJobPoints(amount);
-                    plugin.getMessages().sendMessage(sender, "admin.points.give.success",
-                        "%player%", target.getName(), "%amount%", String.valueOf(amount));
-                    // Le joueur voit son gain, comme pour un gain de quête (récompenses de box, quêtes, parkours...)
-                    Player receiver = target.getPlayer();
-                    if (receiver != null && amount > 0 && receiver != sender) {
-                        plugin.getMessages().sendPlayerMessage(receiver, "admin.points.give.received",
-                            "%amount%", String.valueOf(amount));
-                    }
-                    break;
-                case "remove":
-                    if (!playerData.removeJobPoints(amount)) {
-                        plugin.getMessages().sendMessage(sender, "admin.points.remove.not_enough", "%player%", target.getName());
-                    } else {
-                        plugin.getMessages().sendMessage(sender, "admin.points.remove.success",
-                            "%player%", target.getName(), "%amount%", String.valueOf(amount));
-                    }
-                    break;
-                case "set":
-                    playerData.setJobPoints(amount);
-                    plugin.getMessages().sendMessage(sender, "admin.points.set.success",
-                        "%player%", target.getName(), "%amount%", String.valueOf(amount));
-                    break;
-                default:
-                    plugin.getMessages().sendMessage(sender, "admin.points.usage", "%label%", label);
-                    return;
-            }
-            if (!target.isOnline()) {
-                plugin.getPlayerCache().savePlayerData(target.getUniqueId())
-                    .thenRun(() -> plugin.getPlayerCache().unloadPlayerData(target.getUniqueId()));
+            Player onlineTarget = target.getPlayer();
+            if (action.equals("remove") && change.result() == StorageManager.OfflineResult.UNCHANGED) {
+                plugin.getMessages().sendMessage(sender, "admin.points.remove.not_enough", "%player%", targetName);
             } else {
-                Player onlineTarget = target.getPlayer();
-                if (onlineTarget != null) {
-                    plugin.getMessages().sendPlayerMessage(onlineTarget, "player.points_changed_by_admin", "%action%", action);
+                plugin.getMessages().sendMessage(sender, "admin.points." + action + ".success",
+                    "%player%", targetName, "%amount%", String.valueOf(amount));
+                // Le joueur voit son gain, comme pour un gain de quête (récompenses de box, quêtes, parkours...)
+                if (action.equals("give") && onlineTarget != null && amount > 0 && onlineTarget != sender) {
+                    plugin.getMessages().sendPlayerMessage(onlineTarget, "admin.points.give.received", "%amount%", String.valueOf(amount));
                 }
             }
-        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+            if (onlineTarget != null) {
+                plugin.getMessages().sendPlayerMessage(onlineTarget, "player.points_changed_by_admin", "%action%", action);
+            }
+        });
     }
 
     // --- PLAYERINFO Sub-command ---
@@ -673,34 +625,34 @@ public class AdminJobsCommand implements CommandExecutor {
         }
 
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
-        plugin.getPlayerCache().loadPlayerData(target.getUniqueId()).thenAcceptAsync(playerData -> {
-            if (playerData == null) {
-                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", target.getName());
+        String targetName = nameOf(target, args[1]);
+        PlayerData loaded = plugin.getPlayerCache().getPlayerData(target.getUniqueId());
+        CompletableFuture<PlayerData> read = loaded != null ? CompletableFuture.completedFuture(loaded)
+            : plugin.getStorageManager().loadPlayerData(target.getUniqueId());
+        read.whenCompleteAsync((playerData, error) -> {
+            if (error != null || playerData == null) {
+                plugin.getMessages().sendMessage(sender, "common.player_not_found_or_data_error", "%player%", targetName);
                 return;
             }
-
-            plugin.getMessages().sendMessage(sender, "admin.playerinfo.header", "%player%", target.getName());
+            plugin.getMessages().sendMessage(sender, "admin.playerinfo.header", "%player%", targetName);
             plugin.getMessages().sendMessage(sender, "admin.playerinfo.points", "%points%", String.valueOf(playerData.getJobPoints()));
             for (JobType jobType : JobType.values()) {
-                long currentExp = playerData.getExperience(jobType);
                 int currentLevel = playerData.getLevel(jobType);
-                long expToNext = playerData.getExpToNextLevel(jobType);
-                String expStr = (expToNext == Long.MAX_VALUE) ? "MAX" : String.valueOf(expToNext - playerData.getCurrentLevelProgressExp(jobType));
-                String progressExp = playerData.getCurrentLevelProgressExp(jobType) + "/" + jobType.getExpForLevel(currentLevel + 1);
-                if (currentLevel >= jobType.getMaxLevel()) progressExp = "MAX";
-
-
+                String progressExp = currentLevel >= jobType.getMaxLevel() ? "MAX"
+                    : playerData.getCurrentLevelProgressExp(jobType) + "/" + jobType.getExpForLevel(currentLevel + 1);
                 plugin.getMessages().sendMessage(sender, "admin.playerinfo.job_entry",
                     "%job_type%", jobType.getDisplayName(),
                     "%level%", String.valueOf(currentLevel),
-                    "%exp%", String.valueOf(currentExp),
+                    "%exp%", String.valueOf(playerData.getExperience(jobType)),
                     "%exp_progress%", progressExp);
             }
             plugin.getMessages().sendMessage(sender, "admin.playerinfo.footer");
-            if (!target.isOnline()) {
-                plugin.getPlayerCache().unloadPlayerData(target.getUniqueId());
-            }
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+    }
+
+    /** Pseudo d'un joueur pour les messages : celui du serveur, sinon celui tapé. */
+    private static String nameOf(OfflinePlayer target, String typed) {
+        return target.getName() != null ? target.getName() : typed;
     }
 
     // --- JOB MANAGEMENT Sub-command ---

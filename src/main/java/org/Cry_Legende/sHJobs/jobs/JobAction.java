@@ -1,6 +1,8 @@
 package org.Cry_Legende.sHJobs.jobs;
 
-import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public enum JobAction {
@@ -20,8 +22,16 @@ public enum JobAction {
         if (text == null || text.isEmpty()) {
             return Optional.empty();
         }
-        return Arrays.stream(values())
-            .filter(action -> action.name().equalsIgnoreCase(text))
-            .findFirst();
+        JobAction found = BY_NAME.get(text);
+        return Optional.ofNullable(found != null ? found : BY_NAME.get(text.toUpperCase(Locale.ROOT)));
+    }
+
+    // Noms des constantes : appelé par chaque placeholder et chaque ligne lue en base, sans flux ni allocation
+    private static final Map<String, JobAction> BY_NAME = new HashMap<>();
+
+    static {
+        for (JobAction value : values()) {
+            BY_NAME.put(value.name(), value);
+        }
     }
 }

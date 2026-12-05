@@ -4,6 +4,7 @@ import org.Cry_Legende.sHJobs.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.config.MenuConfig;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -54,7 +55,7 @@ public class MenuManager {
         }
 
         JobsMenu jobsMenu = new JobsMenu(plugin, title, size);
-        Inventory inv = Bukkit.createInventory(jobsMenu, size, title);
+        Inventory inv = Bukkit.createInventory(jobsMenu, size, LegacyComponentSerializer.legacySection().deserialize(title));
         jobsMenu.setInventory(inv);
         plugin.getLogger().fine("[MenuManager] JobsMenu inventory created for " + player.getName() + " with title: '" + title + "', size: " + size);
 
@@ -89,7 +90,7 @@ public class MenuManager {
         }
 
         ShopMenu shopMenu = new ShopMenu(plugin, title, size);
-        Inventory inv = Bukkit.createInventory(shopMenu, size, title);
+        Inventory inv = Bukkit.createInventory(shopMenu, size, LegacyComponentSerializer.legacySection().deserialize(title));
         shopMenu.setInventory(inv);
         plugin.getLogger().fine("[MenuManager] ShopMenu inventory created for " + player.getName() + " with title: '" + title + "', size: " + size);
 
@@ -168,7 +169,7 @@ public class MenuManager {
             }
         }
 
-        if (player != null && plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+        if (player != null && result.indexOf('%') >= 0 && plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             try {
                 result = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, result);
             } catch (Exception e) {

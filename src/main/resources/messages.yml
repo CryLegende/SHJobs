@@ -137,6 +137,8 @@ menu:
   placeholder_shop_unavailable: "&7Article Indisponible"
   placeholder_shop_empty: "&7Emplacement Vide"
   placeholder_shop_lore: "&cCet article n'est pas disponible actuellement."
+  # %shjobs_player_points% de l'objet d'informations quand les données du joueur ne sont pas encore lues.
+  points_unavailable: "N/A"
 
 # --- Messages des Jobs ---
 jobs:
@@ -162,6 +164,12 @@ jobs:
   exp_max_level: "&eNiveau Max"
   exp_max_level_short: "&eMAX"
   exp_bar_full: "&a||||||||||||||||||||"
+  # Barre d'XP (%job_exp_bar% du menu, %shjobs_player_exp_bar_<métier>%) : trait, couleur de la partie faite, couleur
+  # du reste, et barre d'un métier sans XP à gagner.
+  exp_bar_symbol: "|"
+  exp_bar_done: "&a"
+  exp_bar_todo: "&7"
+  exp_bar_none: "&7&m--------------------"
 
 # --- Messages des Récompenses ---
 rewards:
@@ -215,3 +223,10 @@ papi:
   rank_unranked: "&7Non classé"
   # %shjobs_player_job_daily_<slot>_progress% d'une quête terminée.
   daily_completed: "Terminé"
+  # Rang illisible dans %shjobs_leaderboard_<métier>_<rang>_...%.
+  invalid_rank: "Invalid Rank"
+  # Case hors de 1 à 6, ou illisible, dans %shjobs_player_job_daily_<case>_...%.
+  invalid_slot: "Invalid Slot"
+  invalid_slot_number: "Invalid Slot Num"
+  # Joueur du classement dont le pseudo est inconnu du serveur.
+  leaderboard_unknown_name: "Inconnu"

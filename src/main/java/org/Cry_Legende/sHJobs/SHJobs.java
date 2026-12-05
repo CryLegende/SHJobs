@@ -8,8 +8,7 @@ import org.Cry_Legende.sHJobs.config.MenuConfig;
 import org.Cry_Legende.sHJobs.config.Messages;
 import org.Cry_Legende.sHJobs.data.PlayerCache;
 import org.Cry_Legende.sHJobs.data.StorageManager;
-import org.Cry_Legende.sHJobs.data.MySQLStorage;
-import org.Cry_Legende.sHJobs.data.SQLiteStorage;
+import org.Cry_Legende.sHJobs.data.SqlStorage;
 import org.Cry_Legende.sHJobs.gui.CustomMenuHolder;
 import org.Cry_Legende.sHJobs.gui.InventoryListener;
 import org.Cry_Legende.sHJobs.gui.MenuManager;
@@ -80,6 +79,12 @@ public final class SHJobs extends JavaPlugin {
 
     private File serverStateFile;
     private FileConfiguration serverStateConfig;
+    // Écritures de shjobs_server_state.yml et daily_limits.yml, hors du fil principal et dans l'ordre demandé
+    private final java.util.concurrent.ExecutorService stateWriter = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "SHJobs-Fichiers");
+        thread.setDaemon(true);
+        return thread;
+    });
     private volatile LocalDate lastResetDate;
     private volatile LocalDate daysNotedSince;
 
@@ -160,6 +165,7 @@ public final class SHJobs extends JavaPlugin {
         scheduleDailyResetTask();
         this.realTimeUpdateTaskScheduler = new RealTimeUpdateTask(this).runTaskTimer(this, 20L, 20L);
         this.leaderboardManager.startUpdateTask();
+        this.playerCache.startPeriodicSave();
         if (network != null) {
             network.start();
         }
@@ -177,8 +183,12 @@ public final class SHJobs extends JavaPlugin {
     public void onDisable() {
         this.getLogger().fine("SHJobs is disabling...");
 
-        for (Player online : getServer().getOnlinePlayers()) {
-            closeOwnMenu(online);
+        // Déchargement à chaud : menus fermés. Arrêt lancé par le chien de garde (autre fil, fil principal bloqué) :
+        // on n'y touche pas, le serveur s'arrête de toute façon
+        if (onServerThread()) {
+            for (Player online : getServer().getOnlinePlayers()) {
+                closeOwnMenu(online);
+            }
         }
 
         if (this.leaderboardManager != null) {
@@ -186,11 +196,12 @@ public final class SHJobs extends JavaPlugin {
         }
 
         if (this.network == null) {
-            saveServerState();
+            writeServerState();
         }
         if (this.dailyLimits != null) {
-            this.dailyLimits.save();
+            this.dailyLimits.saveNow();
         }
+        stateWriter.shutdown();
 
         if (this.playerCache != null) {
             this.playerCache.saveAllOnlinePlayersSync();
@@ -281,14 +292,20 @@ public final class SHJobs extends JavaPlugin {
         String storageType = configManager.getStorageType().toUpperCase();
         StorageManager storage;
         if (storageType.equals("MYSQL")) {
-            storage = new MySQLStorage(this);
+            try {
+                storage = SqlStorage.mysql(this);
+            } catch (RuntimeException e) {
+                // pool impossible à créer (adresse, identifiants)
+                this.getLogger().log(Level.SEVERE, "Failed to initialize database. Disabling plugin.", e);
+                return null;
+            }
         } else if (storageType.equals("SQLITE")) {
             File dataFolder = new File(this.getDataFolder(), "database");
             if (!dataFolder.exists() && !dataFolder.mkdirs()) {
                 this.getLogger().severe("Could not create database directory for SQLite. Disabling plugin.");
                 return null;
             }
-            storage = new SQLiteStorage(this, new File(dataFolder, "shjobs_data.db").getAbsolutePath());
+            storage = SqlStorage.sqlite(this, new File(dataFolder, "shjobs_data.db"));
         } else {
             this.getLogger().severe("Invalid storage type specified in config.yml: " + configManager.getStorageType() + ". Disabling plugin.");
             return null;
@@ -355,19 +372,13 @@ public final class SHJobs extends JavaPlugin {
 
         LocalDate resetDay = currentResetDay();
         boolean isNewDay = resetDay.isAfter(this.lastResetDate);
-        boolean forceRegenerate = configManager.getRawConfig().getBoolean("general.regenerate_daily_jobs_on_reload", false) && !Bukkit.getPluginManager().isPluginEnabled(this);
 
         // --- GESTION DES JOBS ---
         List<String> loadedDailyJobIds = serverStateConfig.getStringList("current_daily_job_ids");
         boolean jobsDataMissing = loadedDailyJobIds == null || loadedDailyJobIds.isEmpty() || loadedDailyJobIds.size() != 6;
 
-        if (isNewDay || forceRegenerate || jobsDataMissing) {
+        if (isNewDay || jobsDataMissing) {
             jobManager.selectNewDailyJobs(isNewDay ? resetDay : this.lastResetDate);
-            // Important : Si c'est un nouveau jour, on clear les achats.
-            // Le bug précédent empêchait ceci d'être appelé car la logique était dans le bloc 'else'.
-            if (isNewDay && playerCache != null) {
-                playerCache.clearAllDailyPurchases();
-            }
             getLogger().info("Generated new daily jobs. (Reason: NewDay=" + isNewDay + ", Missing=" + jobsDataMissing + ")");
         } else {
             jobManager.setCurrentDailyJobIds(loadedDailyJobIds, this.lastResetDate);
@@ -378,7 +389,7 @@ public final class SHJobs extends JavaPlugin {
         List<String> loadedDailyShopItemIds = serverStateConfig.getStringList("current_daily_shop_item_ids");
         boolean shopDataMissing = loadedDailyShopItemIds == null || loadedDailyShopItemIds.isEmpty() || loadedDailyShopItemIds.size() != 6;
 
-        if (isNewDay || forceRegenerate || shopDataMissing) {
+        if (isNewDay || shopDataMissing) {
             shopManager.selectNewDailyShopItems();
             getLogger().info("Generated new daily shop items. (Reason: NewDay=" + isNewDay + ", Missing=" + shopDataMissing + ")");
         } else {
@@ -401,9 +412,33 @@ public final class SHJobs extends JavaPlugin {
             network.publishRotation();
             return;
         }
+        String text = serverStateText();
+        if (text == null) {
+            return;
+        }
+        // Le texte est pris maintenant (fil principal), le fichier s'écrit hors du fil principal, dans l'ordre
+        stateWriter.execute(() -> writeStateFile(text));
+    }
+
+    /** Écrit l'état du serveur tout de suite (arrêt du plugin), après les écritures déjà demandées. */
+    private void writeServerState() {
+        String text = serverStateText();
+        stateWriter.shutdown();
+        try {
+            stateWriter.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (text != null) {
+            writeStateFile(text);
+        }
+    }
+
+    /** Contenu de shjobs_server_state.yml : rotation du jour, date du dernier tirage, premier jour noté. */
+    private String serverStateText() {
         if (serverStateConfig == null || serverStateFile == null) {
             getLogger().warning("Cannot save server state, config/file is null.");
-            return;
+            return null;
         }
         if (jobManager != null) {
             serverStateConfig.set("current_daily_job_ids", jobManager.getCurrentDailyJobTemplateIds());
@@ -414,8 +449,12 @@ public final class SHJobs extends JavaPlugin {
         if (lastResetDate != null) {
             serverStateConfig.set("last_reset_date", lastResetDate.toString());
         }
+        return serverStateConfig.saveToString();
+    }
+
+    private void writeStateFile(String text) {
         try {
-            serverStateConfig.save(serverStateFile);
+            java.nio.file.Files.writeString(serverStateFile.toPath(), text, java.nio.charset.StandardCharsets.UTF_8);
         } catch (IOException e) {
             getLogger().log(Level.SEVERE, "Could not save shjobs_server_state.yml!", e);
         }
@@ -439,11 +478,8 @@ public final class SHJobs extends JavaPlugin {
         if (since == null) {
             since = jobManager.getRotationDay() != null ? jobManager.getRotationDay() : currentResetDay();
             serverStateConfig.set("daily_jobs_days_since", since.toString());
-            try {
-                serverStateConfig.save(serverStateFile);
-            } catch (IOException e) {
-                getLogger().log(Level.SEVERE, "Could not save shjobs_server_state.yml!", e);
-            }
+            String text = serverStateConfig.saveToString();
+            stateWriter.execute(() -> writeStateFile(text));
         }
         this.daysNotedSince = since;
     }
@@ -610,6 +646,7 @@ public final class SHJobs extends JavaPlugin {
         scheduleDailyResetTask();
         this.realTimeUpdateTaskScheduler = new RealTimeUpdateTask(this).runTaskTimer(this, 20L, 20L);
         this.leaderboardManager.startUpdateTask();
+        this.playerCache.startPeriodicSave();
 
         getLogger().info("SHJobs reloaded successfully.");
         return new ReloadResult(null, null, databaseFailed, !networkBefore.equals(networkSettings()));
@@ -647,6 +684,11 @@ public final class SHJobs extends JavaPlugin {
 
     public JobManager getJobManager() {
         return jobManager;
+    }
+
+    /** Fil des écritures de fichiers de données (état du serveur, limites de la boutique). */
+    public java.util.concurrent.Executor fileWriter() {
+        return stateWriter;
     }
 
     /** Limites quotidiennes d'achat et de revente de la boutique. */

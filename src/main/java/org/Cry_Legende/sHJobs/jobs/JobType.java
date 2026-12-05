@@ -2,7 +2,9 @@ package org.Cry_Legende.sHJobs.jobs;
 
 import org.Cry_Legende.sHJobs.SHJobs; // Pour accéder au ConfigManager
 
-import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public enum JobType {
@@ -27,9 +29,17 @@ public enum JobType {
         if (text == null || text.isEmpty()) {
             return Optional.empty();
         }
-        return Arrays.stream(values())
-            .filter(type -> type.name().equalsIgnoreCase(text))
-            .findFirst();
+        JobType found = BY_NAME.get(text);
+        return Optional.ofNullable(found != null ? found : BY_NAME.get(text.toUpperCase(Locale.ROOT)));
+    }
+
+    // Noms des constantes : appelé par chaque placeholder et chaque ligne lue en base, sans flux ni allocation
+    private static final Map<String, JobType> BY_NAME = new HashMap<>();
+
+    static {
+        for (JobType value : values()) {
+            BY_NAME.put(value.name(), value);
+        }
     }
 
     // Vous pouvez ajouter d'autres méthodes utilitaires ici si nécessaire,

@@ -6,7 +6,7 @@
 
     <groupId>org.Cry_Legende</groupId>
     <artifactId>SHJobs</artifactId>
-    <version>1.7.1</version>
+    <version>1.8.0</version>
     <packaging>jar</packaging>
 
     <name>SHJobs</name>
@@ -81,10 +81,6 @@
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
         </repository>
-        <repository>
-            <id>exp4j</id>
-            <url>https://mvnrepository.com/artifact/net.objecthunter/exp4j</url>
-        </repository>
     </repositories>
 
     <dependencies>
@@ -144,11 +140,5 @@
             <version>5.11.3</version>
             <scope>test</scope>
         </dependency>
-<!--        <dependency>-->
-<!--            <groupId>net.objecthunter</groupId>-->
-<!--            <artifactId>exp4j</artifactId>-->
-<!--            <version>0.4.8</version>-->
-<!--            <scope>provided</scope>-->
-<!--        </dependency>-->
     </dependencies>
 </project>

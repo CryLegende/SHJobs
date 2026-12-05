@@ -3,7 +3,6 @@ package org.Cry_Legende.sHJobs.config;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.Cry_Legende.sHJobs.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -12,60 +11,12 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
-import java.util.Map;
 import java.util.logging.Level;
-import java.util.stream.Collectors;
 
 public class Messages {
 
-    // Textes utilisés quand la clé est absente de messages.yml
-    private static final Map<String, String> DEFAULTS = Map.ofEntries(
-        Map.entry("common.player_data_load_error_menu", "&7&l« &c&lSH &8&l» &7Impossible de charger vos &cdonnées de métier &7pour ce menu."),
-        Map.entry("common.player_data_load_error_critical", "&7&l« &c&lSH &8&l» &7Vos &cdonnées de métier &7n'ont pas pu être chargées. Reconnectez-vous ou contactez un administrateur."),
-        Map.entry("common.random", "aléatoire"),
-        Map.entry("admin.customitem.no_item_in_hand", "&7&l« &c&lSH &8&l» &7Vous devez tenir un item dans votre main."),
-        Map.entry("admin.customitem.save_failure", "&7&l« &c&lSH &8&l» &7Erreur lors de la sauvegarde de l'item avec l'ID '&c%id%&7'."),
-        Map.entry("menu.population_error", "&7&l« &c&lSH &8&l» &7Le menu '&c%menu%&7' n'a pas pu être affiché."),
-        Map.entry("menu.item_section_missing", "&cErreur : section de l'item introuvable"),
-        Map.entry("menu.placeholder_job_empty", "&cEmplacement de Job Vide"),
-        Map.entry("menu.placeholder_job_unavailable", "&cJob Non Disponible"),
-        Map.entry("menu.placeholder_job_invalid", "&cMétier Invalide"),
-        Map.entry("menu.placeholder_shop_unavailable", "&7Article Indisponible"),
-        Map.entry("menu.placeholder_shop_empty", "&7Emplacement Vide"),
-        Map.entry("menu.placeholder_shop_lore", "&cCet article n'est pas disponible actuellement."),
-        Map.entry("shop.purchase_successful_quantity", "&7&l« &a&lSH &8&l» &7Vous avez acheté &a%amount%x %item_name% &7pour &a%cost% points &7!"),
-        Map.entry("shop.sell_config_error", "&7&l« &c&lSH &8&l» &7Erreur de configuration du serveur : vente &cimpossible&7."),
-        Map.entry("admin.remote_sent", "&7&l« &e&lSH &8&l» &a%player% &7est connecté sur &e%server%&7 : commande envoyée sur ce serveur."),
-        Map.entry("admin.import.not_network", "&7&l« &c&lSH &8&l» &7Cette commande demande SHNetwork et le mode réseau actif."),
-        Map.entry("admin.import.started", "&7&l« &e&lSH &8&l» &7Reprise des données de ce serveur dans la base partagée..."),
-        Map.entry("admin.import.done", "&7&l« &a&lSH &8&l» &7Reprise terminée : &a%players% joueurs &7repris, &a%present% &7déjà en base, &a%limits% &7compteurs de limites."),
-        Map.entry("admin.usage", "&7&l« &e&lSH &8&l» &7Utilisation : &e/shjobs &7<&e%subs%&7>."),
-        Map.entry("admin.reload_failed", "&7&l« &c&lSH &8&l» &7Rechargement annulé, erreur dans &c%file% &7: &c%error%&7. L'ancienne configuration reste active."),
-        Map.entry("admin.reload_database_failed", "&7&l« &6&lSH &8&l» &7Les nouveaux réglages de &6database &7sont inutilisables : la connexion précédente est conservée."),
-        Map.entry("admin.reload_network_restart", "&7&l« &e&lSH &8&l» &7Le bloc &ereseau &7ne s'applique qu'au prochain redémarrage."),
-        Map.entry("admin.list.header", "&7&l« &e&lSH &8&l» &fRotation du jour &8| &7prochaine dans &e%time%"),
-        Map.entry("admin.list.job_line", "&7Job &e%slot%&7 : &a%id% &8(&7%name%&8)"),
-        Map.entry("admin.list.shop_line", "&7Boutique &e%slot%&7 : &a%id% &8(&7%name%&8)"),
-        Map.entry("admin.list.empty", "&8vide"),
-        Map.entry("admin.list.usage", "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs list [jobs|shop]"),
-        Map.entry("admin.list.jobs_header", "&7&l« &e&lSH &8&l» &7Jobs disponibles (&e%count%&7) :"),
-        Map.entry("admin.list.shop_header", "&7&l« &e&lSH &8&l» &7Articles de la boutique (&e%count%&7) :"),
-        Map.entry("admin.list.ids_line", "&8• &7%ids%"),
-        Map.entry("admin.customitem.list.header", "&7&l« &e&lSH &8&l» &7Objets enregistrés (&e%count%&7) :"),
-        Map.entry("admin.points.give.received", "&6+%amount% JobsPoints &7(/jobs)"),
-        Map.entry("admin.customitem.give.success", "&7&l« &a&lSH &8&l» &7Objet '&a%id%&7' donné à &a%player%&7."),
-        Map.entry("admin.customitem.give.unknown", "&7&l« &c&lSH &8&l» &7Aucun objet enregistré avec l'ID '&c%id%&7'."),
-        Map.entry("admin.customitem.give.player_offline", "&7&l« &c&lSH &8&l» &c%player% &7n'est pas connecté."),
-        Map.entry("admin.customitem.give.player_required", "&7&l« &c&lSH &8&l» &7Depuis la console, indiquez le joueur : &c/shjobs customitem give <ID> <joueur>"),
-        Map.entry("admin.customitem.usage", "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs customitem <save <ID>|list|give <ID> [joueur]>"),
-        Map.entry("admin.resetlimits.usage", "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs resetlimits <joueur> [id_article]"),
-        Map.entry("admin.resetlimits.success_all", "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro (&a%count% article(s)&7)."),
-        Map.entry("admin.resetlimits.success_item", "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro pour &a%item_id%&7."),
-        Map.entry("admin.resetlimits.nothing", "&7&l« &e&lSH &8&l» &a%player% &7n'a entamé aucune limite aujourd'hui."),
-        Map.entry("admin.resetlimits.failure", "&7&l« &c&lSH &8&l» &7Remise à zéro impossible pour &c%player% &7(voir la console)."),
-        Map.entry("admin.import.failure", "&7&l« &c&lSH &8&l» &7Reprise impossible : &c%error%&7.")
-    );
+    // Codes couleur reconnus après « & » (comme les autres plugins SkyHand)
+    private static final String CODES = "0123456789AaBbCcDdEeFfKkLlMmNnOoRrXx";
 
     private final SHJobs plugin;
     private File messagesFile;
@@ -103,14 +54,13 @@ public class Messages {
             plugin.getLogger().log(Level.SEVERE, "Could not load messages.yml!", e);
             messagesConfig = new YamlConfiguration();
             loaded = false;
-            prefix = ChatColor.translateAlternateColorCodes('&', "&8[&6SHJobs&8] &r"); // Fallback prefix
+            prefix = "";
         }
     }
 
-    /** Texte brut d'un message : fichier du serveur, sinon texte du jar, sinon texte de secours ; null si inconnu. */
+    /** Texte brut d'un message : fichier du serveur, sinon texte du jar ; null si inconnu. */
     private String text(String path) {
-        String message = messagesConfig == null ? null : messagesConfig.getString(path);
-        return message != null ? message : DEFAULTS.get(path);
+        return messagesConfig == null ? null : messagesConfig.getString(path);
     }
 
     /**
@@ -134,13 +84,10 @@ public class Messages {
     }
 
     public String getMessage(String path, boolean usePrefix, String... replacements) {
-        if (!loaded) {
-            return ChatColor.RED + "Error: messages.yml not loaded. Message path: " + path;
-        }
         String message = text(path);
         if (message == null) {
             plugin.getLogger().warning("Missing message in messages.yml for path: " + path);
-            return ChatColor.RED + "Missing message: " + path;
+            return "§cMissing message: " + path;
         }
 
         for (int i = 0; i < replacements.length; i += 2) {
@@ -158,48 +105,21 @@ public class Messages {
         return getMessage(path, true, replacements); // Par défaut, utilise le préfixe
     }
 
-    public List<String> getMessageList(String path, String... replacements) {
-        if (!loaded) {
-            return List.of(ChatColor.RED + "Error: messages.yml not loaded. Message list path: " + path);
-        }
-        List<String> messages = messagesConfig.getStringList(path);
-        if (messages.isEmpty() && messagesConfig.contains(path)) { // Peut-être une seule ligne
-            String singleLine = messagesConfig.getString(path);
-            if (singleLine != null && !singleLine.isEmpty()) messages.add(singleLine);
-        }
-
-        if (messages.isEmpty()) {
-            plugin.getLogger().warning("Missing message list in messages.yml for path: " + path);
-            return List.of(ChatColor.RED + "Missing message list: " + path);
-        }
-
-        return messages.stream().map(line -> {
-            String processedLine = line;
-            for (int i = 0; i < replacements.length; i += 2) {
-                if (i + 1 < replacements.length) {
-                    processedLine = processedLine.replace(replacements[i], replacements[i + 1]);
-                }
-            }
-            return colorize(processedLine);
-        }).collect(Collectors.toList());
-    }
-
-
+    /** Message préfixé ; un texte vide dans messages.yml n'envoie rien. */
     public void sendMessage(CommandSender sender, String path, String... replacements) {
-        sender.sendMessage(getMessage(path, replacements));
-    }
-
-    public void sendMessageList(CommandSender sender, String path, String... replacements) {
-        for (String line : getMessageList(path, replacements)) {
-            sender.sendMessage(line); // Le préfixe est géré par getMessageList si le message commence par le préfixe dans le yml
+        if ("".equals(text(path))) {
+            return;
         }
+        sender.sendMessage(getMessage(path, replacements));
     }
 
     public void sendPlayerMessage(Player player, String path, String... replacements) {
         // Utiliser applyPlaceholders de MenuManager pour PAPI
         String rawMessage = text(path);
         if (rawMessage == null) {
-            rawMessage = ChatColor.RED + "Missing message: " + path;
+            rawMessage = "§cMissing message: " + path;
+        } else if (rawMessage.isEmpty()) {
+            return; // texte vidé dans messages.yml : rien
         }
         sendRaw(player, rawMessage, replacements);
     }
@@ -227,20 +147,57 @@ public class Messages {
         player.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(colorize(processed)));
     }
 
+    /** Codes « &x » en codes de couleur du jeu. */
     public String colorize(String text) {
-        return ChatColor.translateAlternateColorCodes('&', text);
+        return translate(text);
     }
 
+    /** Codes « &x » en codes de couleur du jeu (sans passer par l'API ChatColor, dépréciée). */
+    public static String translate(String text) {
+        if (text == null || text.indexOf('&') < 0) {
+            return text;
+        }
+        char[] chars = text.toCharArray();
+        for (int i = 0; i < chars.length - 1; i++) {
+            if (chars[i] == '&' && CODES.indexOf(chars[i + 1]) > -1) {
+                chars[i] = '§';
+                chars[i + 1] = Character.toLowerCase(chars[i + 1]);
+            }
+        }
+        return new String(chars);
+    }
+
+    /** Texte (codes & ou §) sans aucun code couleur, pour une ligne de log. */
+    public static String plain(String text) {
+        if (text == null) {
+            return "";
+        }
+        String colored = translate(text);
+        StringBuilder out = new StringBuilder(colored.length());
+        for (int i = 0; i < colored.length(); i++) {
+            char c = colored.charAt(i);
+            if (c == '§' && i + 1 < colored.length() && CODES.indexOf(colored.charAt(i + 1)) > -1) {
+                i++;
+                continue;
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Barre de progression de {@code barLength} traits, couleurs et trait de messages.yml (jobs.exp_bar_*).
+     */
     public String generateProgressBar(long currentValue, long maxValue, int barLength) {
-        if (maxValue <= 0)
-            return String.valueOf(ChatColor.GRAY) + String.valueOf(ChatColor.STRIKETHROUGH) + "-".repeat(barLength);
-        if (currentValue >= maxValue) return String.valueOf(ChatColor.GREEN) + "|".repeat(barLength);
-        if (currentValue < 0) currentValue = 0;
-
-        float percent = (float) currentValue / maxValue;
-        int progressChars = (int) (barLength * percent);
-
-        return ChatColor.GREEN + "|".repeat(progressChars) +
-            ChatColor.GRAY + "|".repeat(barLength - progressChars);
+        String symbol = getRawMessage("jobs.exp_bar_symbol");
+        if (maxValue <= 0) {
+            return translate(getRawMessage("jobs.exp_bar_none"));
+        }
+        if (currentValue >= maxValue) {
+            return translate(getRawMessage("jobs.exp_bar_done") + symbol.repeat(barLength));
+        }
+        int done = (int) (barLength * ((float) Math.max(0, currentValue) / maxValue));
+        return translate(getRawMessage("jobs.exp_bar_done") + symbol.repeat(done)
+            + getRawMessage("jobs.exp_bar_todo") + symbol.repeat(barLength - done));
     }
 }

@@ -51,17 +51,9 @@ public class SHJobsExpansion extends PlaceholderExpansion {
             return TimeUtil.formatDuration(plugin.getConfigManager().getDailyResetTime());
         }
 
-        if (offlinePlayer == null) {
-            return null; // All other placeholders require a player
-        }
-
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(offlinePlayer.getUniqueId());
-        if (playerData == null) {
-            return plugin.getMessages().getMessage("papi.job_not_loaded", false);
-        }
-
         // --- Leaderboard Placeholders ---
-        // Format: %shjobs_leaderboard_<job_type>_<rank>_<data>%
+        // Format: %shjobs_leaderboard_<job_type>_<rank>_<data>%. Ne dépend pas du joueur qui regarde (hologrammes,
+        // menus vus avant que ses données soient chargées)
         if (params.startsWith("leaderboard_")) {
             String[] parts = params.split("_");
             if (parts.length == 4) { // e.g., [leaderboard, mineur, 1, name]
@@ -87,9 +79,18 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                         }
                     }
                 } catch (NumberFormatException e) {
-                    return "Invalid Rank";
+                    return plugin.getMessages().getRawMessage("papi.invalid_rank");
                 }
             }
+        }
+
+        if (offlinePlayer == null) {
+            return null; // All other placeholders require a player
+        }
+
+        PlayerData playerData = plugin.getPlayerCache().getPlayerData(offlinePlayer.getUniqueId());
+        if (playerData == null) {
+            return plugin.getMessages().getMessage("papi.job_not_loaded", false);
         }
 
         // --- Player Rank Placeholder ---
@@ -201,7 +202,7 @@ public class SHJobsExpansion extends PlaceholderExpansion {
             if (parts.length >= 5) { // e.g., player_job_daily_1_name
                 try {
                     int slot = Integer.parseInt(parts[3]);
-                    if (slot < 1 || slot > 6) return "Invalid Slot";
+                    if (slot < 1 || slot > 6) return plugin.getMessages().getRawMessage("papi.invalid_slot");
 
                     List<String> dailyJobIds = plugin.getJobManager().getCurrentDailyJobTemplateIds();
                     if (slot - 1 >= dailyJobIds.size() || dailyJobIds.get(slot - 1) == null) {
@@ -230,7 +231,7 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                         return plugin.getMessages().getMessage("papi.job_not_loaded", false);
                     }
                 } catch (NumberFormatException e) {
-                    return "Invalid Slot Num";
+                    return plugin.getMessages().getRawMessage("papi.invalid_slot_number");
                 }
             }
         }

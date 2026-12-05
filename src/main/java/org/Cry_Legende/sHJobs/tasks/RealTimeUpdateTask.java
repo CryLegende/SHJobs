@@ -6,8 +6,7 @@ import org.Cry_Legende.sHJobs.gui.MenuManager;
 import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.scheduler.BukkitRunnable;
 
 public class RealTimeUpdateTask extends BukkitRunnable {
@@ -22,27 +21,13 @@ public class RealTimeUpdateTask extends BukkitRunnable {
 
     @Override
     public void run() {
-        // Parcourir tous les joueurs en ligne
+        // Compte à rebours des menus ouverts du plugin ; getHolder(false) ne copie pas l'état d'un coffre ouvert
         for (Player player : Bukkit.getOnlinePlayers()) {
-            InventoryView openInventoryView = player.getOpenInventory();
-            if (openInventoryView == null) continue;
-
-            Inventory topInventory = openInventoryView.getTopInventory();
-            if (topInventory.getHolder() instanceof JobsMenu || topInventory.getHolder() instanceof ShopMenu) {
-                // Le joueur a un de nos menus ouverts. Mettre à jour les items avec countdown.
-                // La logique de mise à jour de l'item spécifique sera dans la classe du menu elle-même
-                // ou dans MenuManager.
-                // Par exemple, JobsMenu et ShopMenu pourraient avoir une méthode updateCountdownItems().
-
-                // Option 1: Le MenuManager gère la mise à jour
-                // menuManager.updateOpenMenuForPlayer(player);
-
-                // Option 2: Le Holder du menu gère sa propre mise à jour
-                if (topInventory.getHolder() instanceof JobsMenu) {
-                    ((JobsMenu) topInventory.getHolder()).updateCountdownItem(player);
-                } else if (topInventory.getHolder() instanceof ShopMenu) {
-                    ((ShopMenu) topInventory.getHolder()).updateCountdownItem(player);
-                }
+            InventoryHolder holder = player.getOpenInventory().getTopInventory().getHolder(false);
+            if (holder instanceof JobsMenu jobsMenu) {
+                jobsMenu.updateCountdownItem(player);
+            } else if (holder instanceof ShopMenu shopMenu) {
+                shopMenu.updateCountdownItem(player);
             }
         }
     }

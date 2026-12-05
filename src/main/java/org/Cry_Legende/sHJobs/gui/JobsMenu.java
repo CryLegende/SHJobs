@@ -404,7 +404,7 @@ public class JobsMenu extends CustomMenuHolder {
         if (pData != null) {
             placeholders.put("%shjobs_player_points%", String.valueOf(pData.getJobPoints()));
         } else {
-            placeholders.put("%shjobs_player_points%", "N/A"); // Fallback si PlayerData est null
+            placeholders.put("%shjobs_player_points%", plugin.getMessages().getRawMessage("menu.points_unavailable"));
         }
 
         for (String key : itemsSection.getKeys(false)) {

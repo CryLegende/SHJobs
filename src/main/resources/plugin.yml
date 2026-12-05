@@ -1,7 +1,7 @@
 name: SHJobs
 version: '${project.version}'
 main: org.Cry_Legende.sHJobs.SHJobs
-api-version: '1.20'
+api-version: '1.21'
 author: Cry_Legende
 description: "Métiers (/jobs) : jobs journaliers, niveaux, exp et points de métier à dépenser en boutique."
 depend: [PlaceholderAPI]

@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.Cry_Legende.sHJobs.data.MySQLStorage;
+import org.Cry_Legende.sHJobs.data.SqlStorage;
 import org.Cry_Legende.sHJobs.data.StorageManager;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -95,7 +95,7 @@ public final class NetworkMode {
 
     /** Stockage des joueurs dans la base partagée (mêmes tables que le stockage MySQL). */
     public StorageManager createStorage() {
-        return new MySQLStorage(plugin, db);
+        return SqlStorage.shared(plugin, db.dataSource());
     }
 
     public boolean isLeader() {
