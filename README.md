@@ -18,6 +18,8 @@ Métiers (/jobs) : jobs journaliers, niveaux, exp et points de métier à dépen
 
 Les achats et reventes de la boutique sont écrits dans le fichier `boutique` de SHLogs (`plugins/SHLogs/SHJobs/`), les niveaux gagnés dans le fichier `niveaux`.
 
+Les données des joueurs (points, niveaux, quêtes du jour) sont écrites en base au fil du jeu : les joueurs modifiés toutes les `general.save_interval_seconds` (60 s) en une seule fois, un achat, une revente ou une commande de points tout de suite, un joueur à son départ et tout le monde à l'arrêt. Un arrêt brutal du serveur ne fait perdre que les dernières secondes. Les actions des joueurs arrivent sur plusieurs fils à la fois (régions de DivineMC) : chaque joueur a son verrou, la fin d'une quête paie l'XP, les points et le bonus des quêtes du jour sous ce verrou, une seule fois.
+
 Utilisé sur : **Opale**.
 
 ## Quêtes du jour

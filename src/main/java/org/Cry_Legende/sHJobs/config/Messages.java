@@ -23,6 +23,8 @@ public class Messages {
     private FileConfiguration messagesConfig;
     private boolean loaded = false;
     private String prefix = "";
+    // Morceaux de la barre d'XP (jobs.exp_bar_*), mis en couleur une fois au chargement
+    private volatile String[] progressBar = {"|", "§a", "§7", "§7§m--------------------"};
 
     public Messages(SHJobs plugin) {
         this.plugin = plugin;
@@ -49,6 +51,8 @@ public class Messages {
             loaded = true;
             String filePrefix = messagesConfig.getString("plugin_prefix");
             prefix = filePrefix != null ? filePrefix : "";
+            progressBar = new String[]{getRawMessage("jobs.exp_bar_symbol"), translate(getRawMessage("jobs.exp_bar_done")),
+                translate(getRawMessage("jobs.exp_bar_todo")), translate(getRawMessage("jobs.exp_bar_none"))};
             plugin.getLogger().fine("messages.yml loaded successfully.");
         } catch (IOException | InvalidConfigurationException e) {
             plugin.getLogger().log(Level.SEVERE, "Could not load messages.yml!", e);
@@ -189,15 +193,14 @@ public class Messages {
      * Barre de progression de {@code barLength} traits, couleurs et trait de messages.yml (jobs.exp_bar_*).
      */
     public String generateProgressBar(long currentValue, long maxValue, int barLength) {
-        String symbol = getRawMessage("jobs.exp_bar_symbol");
+        String[] bar = progressBar;
         if (maxValue <= 0) {
-            return translate(getRawMessage("jobs.exp_bar_none"));
+            return bar[3];
         }
         if (currentValue >= maxValue) {
-            return translate(getRawMessage("jobs.exp_bar_done") + symbol.repeat(barLength));
+            return bar[1] + bar[0].repeat(barLength);
         }
         int done = (int) (barLength * ((float) Math.max(0, currentValue) / maxValue));
-        return translate(getRawMessage("jobs.exp_bar_done") + symbol.repeat(done)
-            + getRawMessage("jobs.exp_bar_todo") + symbol.repeat(barLength - done));
+        return bar[1] + bar[0].repeat(done) + bar[2] + bar[0].repeat(barLength - done);
     }
 }
