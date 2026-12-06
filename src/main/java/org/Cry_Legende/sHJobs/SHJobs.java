@@ -140,6 +140,7 @@ public final class SHJobs extends JavaPlugin {
             return;
         }
         loadDaysNotedSince();
+        purgeUndatedDailyJobs();
 
         JobsCommand jobsCommand = new JobsCommand(this);
         JobsTabCompleter tabCompleter = new JobsTabCompleter(this);
@@ -482,6 +483,26 @@ public final class SHJobs extends JavaPlugin {
             stateWriter.execute(() -> writeStateFile(text));
         }
         this.daysNotedSince = since;
+    }
+
+    /**
+     * Quêtes du jour enregistrées sans leur jour (avant la 1.7.1) : dès que la règle de connexion
+     * ({@link org.Cry_Legende.sHJobs.jobs.RotationDay}) les juge d'une rotation passée, le joueur reçoit les quêtes du
+     * jour à leur place et elles ne servent plus. Supprimées au démarrage, sur le fil de la base, avant toute lecture
+     * de joueur ; ensuite il n'y a plus rien à supprimer.
+     */
+    private void purgeUndatedDailyJobs() {
+        if (org.Cry_Legende.sHJobs.jobs.RotationDay.isCurrent(null, jobManager.getRotationDay(), daysNotedSince)) {
+            return;
+        }
+        storageManager.purgeUndatedDailyJobs().whenComplete((purge, error) -> {
+            if (error != null) {
+                getLogger().log(Level.WARNING, "Daily quest rows without a day not deleted (kept, still replaced at login).", error);
+            } else if (purge.deleted() > 0) {
+                getLogger().info("Deleted " + purge.deleted() + " daily quest row(s) without a day (written before 1.7.1, replaced at login)"
+                    + (purge.sizeBefore() >= 0 ? ", database compacted: " + purge.sizeBefore() / 1024 + " KB -> " + purge.sizeAfter() / 1024 + " KB." : "."));
+            }
+        });
     }
 
     /** Premier jour de rotation où les quêtes du jour notent leur jour (voir {@link #loadDaysNotedSince()}). */

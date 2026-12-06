@@ -434,6 +434,29 @@ public final class SqlStorage implements StorageManager {
         }
     }
 
+    // ------------------------------------------------------------------ quêtes sans jour
+
+    /**
+     * Lignes de quête sans jour : Gson n'écrit pas un champ null, une ligne datée contient toujours {@code "day":"…"}.
+     * Un objectif nommé {@code day} garderait la ligne (jamais l'inverse).
+     */
+    static final String UNDATED_DAILY_JOBS = "daily_job_json NOT LIKE '%\"day\":%'";
+
+    @Override
+    public CompletableFuture<Purge> purgeUndatedDailyJobs() {
+        return submit(c -> {
+            long before = sqliteFile != null ? sqliteFile.length() : -1;
+            int deleted;
+            try (Statement st = c.createStatement()) {
+                deleted = st.executeUpdate("DELETE FROM shjobs_player_daily_jobs WHERE " + UNDATED_DAILY_JOBS);
+                if (deleted > 0 && sqliteDialect) {
+                    st.execute("VACUUM");
+                }
+            }
+            return new Purge(deleted, before, sqliteFile != null ? sqliteFile.length() : -1);
+        });
+    }
+
     // ------------------------------------------------------------------ classements
 
     @Override
