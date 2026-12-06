@@ -192,7 +192,7 @@ logs:
     format: "%player% -> monte au niveau %level% (%job%)"
 
 # --- Experience & Levels ---
-# XP formulas use JavaScript evaluation. %level% is the target level you are trying to reach.
+# XP formulas: numbers, %level%, + - * / and parentheses. %level% is the target level you are trying to reach.
 # Example: To reach level 2, %level% will be 2. XP for level 1 is always 0.
 experience:
   # Default XP progression if not specified per job
