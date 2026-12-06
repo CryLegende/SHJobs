@@ -572,9 +572,18 @@ public final class SHJobs extends JavaPlugin {
         return (end < 0 ? text : text.substring(0, end)).trim();
     }
 
+    /** Valeurs du bloc reseau (les sous-sections, objets relus à chaque chargement, ne se comparent pas). */
     private Map<String, Object> networkSettings() {
         var section = configManager.getRawConfig().getConfigurationSection("reseau");
-        return section == null ? Map.of() : section.getValues(true);
+        Map<String, Object> values = new java.util.HashMap<>();
+        if (section != null) {
+            section.getValues(true).forEach((key, value) -> {
+                if (!(value instanceof org.bukkit.configuration.ConfigurationSection)) {
+                    values.put(key, value);
+                }
+            });
+        }
+        return values;
     }
 
     /**
