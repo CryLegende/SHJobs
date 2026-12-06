@@ -1,45 +1,52 @@
 # Objets repris par la boutique des métiers (sell_item_id de config.yml).
 # Enregistrez-en un avec /shjobs customitem save <id> en tenant l'objet en main.
+# Format de Paper (schema_version: 1) : id, count et chaque composant en SNBT, avec la DataVersion du jeu qui
+# l'a écrit ; Paper met l'objet à jour seul aux versions suivantes. Une entrée ajoutée à l'ancien format de
+# Bukkit (v: et meta:) est lue telle quelle et passe à ce format au démarrage suivant.
+
 items:
   hopper:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: HOPPER
+    DataVersion: 5023
+    id: minecraft:hopper
+    count: 1
+    schema_version: 1
   redstone_3:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: REDSTONE
-    amount: 3
+    DataVersion: 5023
+    id: minecraft:redstone
+    count: 3
+    schema_version: 1
   druse_amethyste:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: BUDDING_AMETHYST
+    DataVersion: 5023
+    id: minecraft:budding_amethyst
+    count: 1
+    schema_version: 1
   cle_ordinaire:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: TRIPWIRE_HOOK
-    meta:
-      ==: ItemMeta
-      meta-type: UNSPECIFIC
-      display-name: '{"extra":[{"bold":false,"italic":false,"underlined":false,"strikethrough":false,"obfuscated":false,"color":"yellow","text":"Clé
-        Ordinaire"}],"text":""}'
-      lore:
-      - '{"extra":[{"bold":false,"italic":false,"underlined":false,"strikethrough":false,"obfuscated":false,"color":"gray","text":"Ces
-        clés sont obtenables"}],"text":""}'
-      - '{"extra":[{"bold":false,"italic":false,"underlined":false,"strikethrough":false,"obfuscated":false,"color":"gray","text":"en
-        votant pour le serveur !"}],"text":""}'
-      - '{"extra":[{"bold":false,"italic":false,"underlined":false,"strikethrough":false,"obfuscated":false,"color":"gray","text":""}],"text":""}'
-      - '{"extra":[{"bold":false,"italic":false,"underlined":false,"strikethrough":false,"obfuscated":false,"color":"gray","text":"Clic
-        droit sur la caisse "},{"italic":false,"color":"yellow","text":"Ordinaire"}],"text":""}'
-      enchants:
-        LUCK: 1
-      ItemFlags:
-      - HIDE_ENCHANTS
+    DataVersion: 5023
+    id: minecraft:tripwire_hook
+    count: 1
+    components:
+      minecraft:lore: '[{extra:[{bold:0b,color:"gray",italic:0b,obfuscated:0b,strikethrough:0b,text:"Ces
+        clés sont obtenables",underlined:0b}],text:""},{extra:[{bold:0b,color:"gray",italic:0b,obfuscated:0b,strikethrough:0b,text:"en
+        votant pour le serveur !",underlined:0b}],text:""},{extra:[{bold:0b,color:"gray",italic:0b,obfuscated:0b,strikethrough:0b,text:"",underlined:0b}],text:""},{extra:[{bold:0b,color:"gray",italic:0b,obfuscated:0b,strikethrough:0b,text:"Clic
+        droit sur la caisse ",underlined:0b},{color:"yellow",italic:0b,text:"Ordinaire"}],text:""}]'
+      minecraft:tooltip_display: '{hidden_components:["minecraft:enchantments"]}'
+      minecraft:enchantments: '{"minecraft:luck_of_the_sea":1}'
+      minecraft:custom_name: '{extra:[{bold:0b,color:"yellow",italic:0b,obfuscated:0b,strikethrough:0b,text:"Clé
+        Ordinaire",underlined:0b}],text:""}'
+    schema_version: 1
   dragon_egg:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: DRAGON_EGG
+    DataVersion: 5023
+    id: minecraft:dragon_egg
+    count: 1
+    schema_version: 1
   froglight_ochre:
     ==: org.bukkit.inventory.ItemStack
-    v: 3578
-    type: OCHRE_FROGLIGHT
+    DataVersion: 5023
+    id: minecraft:ochre_froglight
+    count: 1
+    schema_version: 1

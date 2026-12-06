@@ -38,6 +38,15 @@ Utilisé sur : **Opale**.
 - Les actions d'un même joueur peuvent arriver sur plusieurs fils de région (DivineMC) : l'ajout à un objectif est atomique et une quête ne se termine (message et récompenses) qu'une fois.
 - Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
 
+## Objets de la boutique (`custom_items.yml`)
+
+Objets de référence de la boutique : la revente (`sell_item_id` d'un article de `config.yml`) reprend un objet du sac qui leur correspond, et `/shjobs customitem save|list|give` les gère.
+
+- Format : celui que Paper écrit lui-même pour un objet en YAML (`schema_version: 1`) : `DataVersion`, `id`, `count` et chaque composant en SNBT (nom, lore, enchantements, `custom_data`…). Paper relit l'objet par son DataFixer depuis la `DataVersion` notée : il passe seul les versions suivantes du jeu, et le fichier reste lisible et modifiable à la main.
+- Ancien format de Bukkit (`v: 3578` et `meta:`, d'avant 1.20.5) : toujours lu. Au démarrage du plugin (redémarrage ou chargement à chaud, pas `/shjobs reload`), les entrées à l'ancien format passent au nouveau, tout ou rien : chaque objet, lu exactement comme avant, doit se relire identique (mêmes données, même quantité) depuis le texte qui va être écrit. Au moindre écart, ou si une entrée est illisible, rien n'est écrit, le plugin tourne sur l'ancien fichier et la console dit pourquoi. Le fichier est remplacé d'un coup (fichier temporaire du même dossier, puis renommage), sans copie laissée à côté.
+- Un objet converti est celui que le serveur lisait déjà : sur Opale, SHGardeFous garde les tags des plugins de l'ancien champ `internal` (`AdvancedChest`, `voucher`), ils se retrouvent dans `custom_data`. Une fois converti, le fichier ne dépend plus de cette relecture.
+- `/shjobs customitem save` écrit au nouveau format, et seulement si chaque objet du fichier se relit identique.
+
 ## Dépendances
 
 - Obligatoires : `PlaceholderAPI`
