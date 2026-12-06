@@ -47,6 +47,10 @@ public class PlayerCache {
     // Joueurs dont la lecture est en cours sur ce serveur (de la connexion à la mise en mémoire) : une modification
     // hors ligne ne doit pas écrire leur ligne, elle attend leurs données en mémoire (voir modify)
     private final Set<UUID> beingRead = ConcurrentHashMap.newKeySet();
+    // Lectures en cours : une seconde demande (/jobs tapé pendant la lecture de la connexion) reçoit la même. Une
+    // seconde lecture remplacerait en mémoire les données de la première, avec ce qui leur est arrivé entre-temps
+    // (modification en attente, récompense)
+    private final Map<UUID, CompletableFuture<PlayerData>> reads = new ConcurrentHashMap<>();
     // Modifications arrivées pendant la lecture d'un joueur, appliquées dès qu'il est en mémoire (fil principal)
     private final Map<UUID, List<Runnable>> pendingChanges = new HashMap<>();
     // Joueurs dont une écriture rapide (achat, commande de points) est déjà demandée
@@ -75,9 +79,20 @@ public class PlayerCache {
             plugin.getLogger().fine("[PlayerCache] PlayerData for " + playerUUID + " already in cache and marked as fully loaded.");
             return CompletableFuture.completedFuture(playerDataCache.get(playerUUID));
         }
+        CompletableFuture<PlayerData> running = reads.get(playerUUID);
+        if (running != null) {
+            return running;
+        }
         // Marquer comme non chargé (ou en cours de chargement) si on relance le chargement
         fullyLoadedData.put(playerUUID, false);
 
+        CompletableFuture<PlayerData> read = readPlayerData(playerUUID);
+        reads.put(playerUUID, read);
+        read.whenComplete((data, error) -> reads.remove(playerUUID, read));
+        return read;
+    }
+
+    private CompletableFuture<PlayerData> readPlayerData(UUID playerUUID) {
         return plugin.getStorageManager().loadPlayerData(playerUUID).thenApplyAsync(data -> {
                 boolean isNewData = false;
                 if (data == null) {
@@ -339,6 +354,12 @@ public class PlayerCache {
      * @param done   résultat, sur le fil principal (avec les données d'après la modification, nulles si NO_DATA)
      */
     public void modify(UUID playerUUID, boolean create, Predicate<PlayerData> change, Consumer<StorageManager.OfflineChange> done) {
+        if (!SHJobs.onServerThread()) {
+            // Commande lancée depuis le fil d'un monde ou d'une région (récompense d'un autre plugin à la mort d'un
+            // mob, bloc de commande) : les modifications en attente ne se rangent que sur le fil principal
+            Bukkit.getScheduler().runTask(plugin, () -> modify(playerUUID, create, change, done));
+            return;
+        }
         if (failedLoads.contains(playerUUID)) {
             // Données de secours en mémoire (lecture ratée) : jamais écrites, la modification serait perdue
             plugin.getLogger().severe("[PlayerCache] Change for " + playerUUID + " refused: the player data could not be read.");
@@ -404,15 +425,7 @@ public class PlayerCache {
         loading.thenAcceptAsync(playerData -> {
                 if (!player.isOnline()) { // Revérifier si le joueur est toujours en ligne
                     plugin.getLogger().fine("[PlayerCache] Player " + player.getName() + " disconnected during data load on join.");
-                    if (playerData != null && playerData.isDirty() && !failedLoads.contains(playerUUID)) {
-                        savePlayerData(playerUUID).whenCompleteAsync((ok, error) -> {
-                            if (Bukkit.getPlayer(playerUUID) == null) {
-                                unloadPlayerData(playerUUID);
-                            }
-                        }, mainThread);
-                    } else {
-                        unloadPlayerData(playerUUID); // S'assurer de nettoyer si le joueur part vite
-                    }
+                    unloadIfGone(playerUUID); // sauf s'il s'est reconnecté entre-temps
                     return;
                 }
                 if (playerData == null) { // Devrait être tempData en cas d'erreur de loadPlayerData
@@ -463,10 +476,25 @@ public class PlayerCache {
                 }
                 // Décharger dans tous les cas (réussi ou échec de la sauvegarde), sauf si le joueur s'est reconnecté
                 // entre-temps : les données en cache sont alors celles de sa nouvelle session
-                if (Bukkit.getPlayer(playerUUID) == null) {
-                    unloadPlayerData(playerUUID);
-                }
+                unloadIfGone(playerUUID);
             }, mainThread); // Exécuter le whenComplete sur le thread principal
+    }
+
+    /**
+     * Joueur parti : ses données sortent de la mémoire. Modifiées depuis la copie de son départ (commande de points
+     * arrivée pendant l'écriture), elles sont d'abord réécrites. Rien s'il s'est reconnecté, ni pendant la lecture de
+     * sa connexion : la fin de cette lecture s'en charge (sinon une modification hors ligne passerait avant, puis
+     * serait écrasée par les données lues). Fil principal.
+     */
+    private void unloadIfGone(UUID playerUUID) {
+        if (Bukkit.getPlayer(playerUUID) != null || beingRead.contains(playerUUID)) {
+            return;
+        }
+        PlayerData data = playerDataCache.get(playerUUID);
+        if (data != null && data.isDirty() && isPlayerDataFullyLoaded(playerUUID)) {
+            savePlayerData(playerUUID);
+        }
+        unloadPlayerData(playerUUID);
     }
 
     /**
@@ -489,7 +517,7 @@ public class PlayerCache {
             departures.remove(playerUUID);
             // Décharger dans tous les cas, sauf si le joueur s'est reconnecté entre-temps
             if (Bukkit.getPlayer(playerUUID) == null) {
-                unloadPlayerData(playerUUID);
+                unloadIfGone(playerUUID);
                 plugin.getDailyLimits().forget(playerUUID);
             }
         }, mainThread);
