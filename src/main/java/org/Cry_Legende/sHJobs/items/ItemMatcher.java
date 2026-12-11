@@ -21,8 +21,9 @@ import java.util.Objects;
  * isSimilar exige des composants strictement identiques, or une référence enregistrée sous une
  * ancienne version de Minecraft ne l'est plus après une mise à jour : événements de clic perdus à
  * la relecture, tooltip_display recalculé, custom_data ajouté par le plugin d'origine. On compare
- * donc ce qui identifie l'objet : type, données persistantes de la référence, nom et lore tels
- * qu'affichés (texte, couleurs, styles), enchantements.
+ * donc ce qui identifie l'objet : le type et, quand la référence porte des données persistantes
+ * (la marque que son plugin y a mise), ces données seules ; sinon le nom et le lore tels
+ * qu'affichés (texte, couleurs, styles) et les enchantements.
  */
 public final class ItemMatcher {
 
@@ -48,8 +49,13 @@ public final class ItemMatcher {
         }
         ItemMeta ref = reference.getItemMeta();
         ItemMeta cand = candidate.getItemMeta();
-        return samePersistentData(ref.getPersistentDataContainer(), cand.getPersistentDataContainer())
-            && visual(ref.displayName()).equals(visual(cand.displayName()))
+        PersistentDataContainer refData = ref.getPersistentDataContainer();
+        if (!refData.isEmpty()) {
+            // La référence porte la marque de son plugin d'origine (clé, coffre, bon, livre, ancre) : c'est elle qui
+            // identifie l'objet. Le nom, le lore et les enchantements appartiennent à ce plugin et changent avec lui.
+            return samePersistentData(refData, cand.getPersistentDataContainer());
+        }
+        return visual(ref.displayName()).equals(visual(cand.displayName()))
             && sameLore(ref.lore(), cand.lore())
             && ref.getEnchants().equals(cand.getEnchants());
     }
