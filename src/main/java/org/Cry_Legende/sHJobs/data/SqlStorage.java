@@ -37,9 +37,8 @@ import java.util.function.Predicate;
 import java.util.logging.Level;
 
 /**
- * Base des joueurs : SQLite ({@code database/shjobs_data.db}), MySQL ({@code database.mysql}) ou base partagée du mode
- * réseau. Mêmes tables et mêmes lignes pour les trois ; seules la connexion et l'écriture « insérer ou mettre à jour »
- * changent.
+ * Base des joueurs : SQLite ({@code database/shjobs_data.db}) ou MySQL ({@code database.mysql}). Mêmes tables et mêmes
+ * lignes pour les deux ; seules la connexion et l'écriture « insérer ou mettre à jour » changent.
  * <p>
  * Toutes les opérations passent par un seul fil, dans l'ordre où elles sont demandées : la lecture d'un joueur qui
  * revient tout de suite passe toujours après l'écriture de son départ. Rien ne bloque le fil principal ni les fils de
@@ -70,7 +69,6 @@ public final class SqlStorage implements StorageManager {
     private final File sqliteFile;
     private final DataSource dataSource;
     private final boolean ownsPool;
-    private final boolean sharedBase;
     private Connection sqlite;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "SHJobs-Base");
@@ -78,18 +76,17 @@ public final class SqlStorage implements StorageManager {
         return thread;
     });
 
-    private SqlStorage(SHJobs plugin, boolean sqliteDialect, File sqliteFile, DataSource dataSource, boolean ownsPool, boolean sharedBase) {
+    private SqlStorage(SHJobs plugin, boolean sqliteDialect, File sqliteFile, DataSource dataSource, boolean ownsPool) {
         this.plugin = plugin;
         this.sqliteDialect = sqliteDialect;
         this.sqliteFile = sqliteFile;
         this.dataSource = dataSource;
         this.ownsPool = ownsPool;
-        this.sharedBase = sharedBase;
     }
 
     /** Fichier SQLite du serveur. */
     public static SqlStorage sqlite(SHJobs plugin, File file) {
-        return new SqlStorage(plugin, true, file, null, false, false);
+        return new SqlStorage(plugin, true, file, null, false);
     }
 
     /** Base MySQL de database.mysql, avec son propre pool de connexions. */
@@ -111,12 +108,7 @@ public final class SqlStorage implements StorageManager {
         hikari.setMaximumPoolSize(2);
         hikari.setMinimumIdle(1);
         hikari.setMaxLifetime(1_800_000);
-        return new SqlStorage(plugin, false, null, new HikariDataSource(hikari), true, false);
-    }
-
-    /** Base partagée du mode réseau : le pool appartient au mode réseau, il n'est pas fermé ici. */
-    public static SqlStorage shared(SHJobs plugin, DataSource dataSource) {
-        return new SqlStorage(plugin, false, null, dataSource, false, true);
+        return new SqlStorage(plugin, false, null, new HikariDataSource(hikari), true);
     }
 
     // ------------------------------------------------------------------ ouverture et fermeture
@@ -133,11 +125,7 @@ public final class SqlStorage implements StorageManager {
         Connection c = connection();
         try (Statement st = c.createStatement()) {
             for (String[] table : tables()) {
-                if (sharedBase) {
-                    ensureTable(st, table[0], table[1]);
-                } else {
-                    st.execute(table[1]);
-                }
+                st.execute(table[1]);
             }
         } finally {
             release(c);
@@ -178,16 +166,6 @@ public final class SqlStorage implements StorageManager {
                 + "CONSTRAINT `fk_player_daily_jobs_uuid` FOREIGN KEY (`player_uuid`) REFERENCES `shjobs_player_data`(`uuid`) "
                 + "ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"}
         };
-    }
-
-    /** Base partagée : une table déjà là ne demande aucun droit CREATE à l'utilisateur. */
-    private static void ensureTable(Statement st, String table, String ddl) throws SQLException {
-        try (ResultSet ignored = st.executeQuery("SELECT 1 FROM `" + table + "` LIMIT 1")) {
-            return;
-        } catch (SQLException missing) {
-            // la table n'existe pas encore : création ci-dessous
-        }
-        st.execute(ddl);
     }
 
     private void createRankIndex(Connection c) throws SQLException {

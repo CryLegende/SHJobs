@@ -5,16 +5,12 @@ api-version: '1.21'
 author: Cry_Legende
 description: "Métiers (/jobs) : jobs journaliers, niveaux, exp et points de métier à dépenser en boutique."
 depend: [PlaceholderAPI]
-# SHNetwork est facultatif : sans lui, le plugin tourne seul.
 softdepend:
   - SHLogs
-  - SHNetwork
   - SHSkins
-# Chargées par Paper dans le classloader du plugin : le serveur n'embarque que les pilotes MySQL et SQLite.
-# Seul le mode réseau (base partagée en MariaDB) s'en sert.
+# Chargée par Paper dans le classloader du plugin : le serveur n'embarque pas HikariCP (pool de la base MySQL).
 libraries:
   - com.zaxxer:HikariCP:5.1.0
-  - org.mariadb.jdbc:mariadb-java-client:3.4.1
 
 commands:
   jobs:
@@ -51,7 +47,6 @@ permissions:
       shjobs.admin.shop.changeitem: true
       shjobs.admin.resetdaily: true
       shjobs.admin.resetlimits: true
-      shjobs.admin.import: true
       shjobs.admin.customitem: true
       shjobs.admin.customitem.save: true
       shjobs.admin.customitem.list: true
@@ -97,9 +92,6 @@ permissions:
     default: op
   shjobs.admin.resetlimits:
     description: Remettre à zéro les limites d'achat et de revente du jour d'un joueur (/shjobs resetlimits).
-    default: op
-  shjobs.admin.import:
-    description: Reprendre les données de ce serveur dans la base partagée (/shjobs import).
     default: op
   shjobs.admin.customitem:
     description: Entrée de /shjobs customitem (chaque action a sa permission).

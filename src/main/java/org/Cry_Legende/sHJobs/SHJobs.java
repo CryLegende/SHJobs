@@ -13,7 +13,6 @@ import org.Cry_Legende.sHJobs.gui.CustomMenuHolder;
 import org.Cry_Legende.sHJobs.gui.InventoryListener;
 import org.Cry_Legende.sHJobs.gui.MenuManager;
 import org.Cry_Legende.sHJobs.items.CustomItemManager;
-import org.Cry_Legende.sHJobs.network.NetworkMode;
 import org.Cry_Legende.sHJobs.jobs.JobManager;
 import org.Cry_Legende.sHJobs.jobs.LeaderboardManager;
 import org.Cry_Legende.sHJobs.listeners.JobProgressListener;
@@ -36,12 +35,10 @@ import org.bukkit.scheduler.BukkitTask;
 import java.io.File;
 import java.io.IOException;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.logging.Level;
 
 public final class SHJobs extends JavaPlugin {
@@ -88,8 +85,6 @@ public final class SHJobs extends JavaPlugin {
     private volatile LocalDate lastResetDate;
     private volatile LocalDate daysNotedSince;
 
-    // Non nul seulement avec SHNetwork : joueurs, rotation du jour et limites de la boutique en base partagée
-    private NetworkMode network;
 
     @Override
     public void onEnable() {
@@ -111,11 +106,6 @@ public final class SHJobs extends JavaPlugin {
         this.menuConfig = new MenuConfig(this);
         this.customItemManager = new CustomItemManager(this);
 
-        if (!enableNetwork()) {
-            this.getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-
         if (!setupStorage()) {
             this.getServer().getPluginManager().disablePlugin(this);
             return;
@@ -127,9 +117,6 @@ public final class SHJobs extends JavaPlugin {
         this.dailyLimits = new org.Cry_Legende.sHJobs.shop.DailyLimits(this);
         this.menuManager = new MenuManager(this);
         this.leaderboardManager = new LeaderboardManager(this);
-        if (network != null) {
-            this.dailyLimits.useSharedStore(network.db());
-        }
 
         this.jobManager.loadJobTemplates();
         this.shopManager.loadShopItems();
@@ -167,9 +154,6 @@ public final class SHJobs extends JavaPlugin {
         this.realTimeUpdateTaskScheduler = new RealTimeUpdateTask(this).runTaskTimer(this, 20L, 20L);
         this.leaderboardManager.startUpdateTask();
         this.playerCache.startPeriodicSave();
-        if (network != null) {
-            network.start();
-        }
 
         // Chargement à chaud : les joueurs déjà connectés n'auront pas d'événement de connexion
         for (Player online : getServer().getOnlinePlayers()) {
@@ -196,9 +180,7 @@ public final class SHJobs extends JavaPlugin {
             this.leaderboardManager.stopUpdateTask();
         }
 
-        if (this.network == null) {
-            writeServerState();
-        }
+        writeServerState();
         if (this.dailyLimits != null) {
             this.dailyLimits.saveNow();
         }
@@ -206,9 +188,6 @@ public final class SHJobs extends JavaPlugin {
 
         if (this.playerCache != null) {
             this.playerCache.saveAllOnlinePlayersSync();
-        }
-        if (this.network != null && this.dailyLimits != null) {
-            this.dailyLimits.flushAll(5000L);
         }
 
         if (this.storageManager != null) {
@@ -218,10 +197,6 @@ public final class SHJobs extends JavaPlugin {
             } catch (SQLException e) {
                 this.getLogger().log(Level.SEVERE, "Error closing database connection.", e);
             }
-        }
-
-        if (this.network != null) {
-            this.network.close();
         }
 
         if (dailyResetTaskScheduler != null && !dailyResetTaskScheduler.isCancelled()) {
@@ -245,28 +220,6 @@ public final class SHJobs extends JavaPlugin {
         }
     }
 
-    /**
-     * Passe en mode réseau si SHNetwork est installé et que reseau.actif est vrai. Les classes qui touchent à
-     * SHNetwork ne sont chargées que dans ce cas. Faux si le mode réseau est demandé mais inutilisable : le plugin
-     * ne démarre pas avec des données locales qui divergeraient de celles des autres serveurs.
-     */
-    private boolean enableNetwork() {
-        if (!configManager.getRawConfig().getBoolean("reseau.actif", true)) {
-            return true;
-        }
-        if (!Bukkit.getPluginManager().isPluginEnabled("SHNetwork")) {
-            return true;
-        }
-        try {
-            this.network = NetworkMode.open(this);
-            this.getLogger().info("SHNetwork détecté : joueurs, rotation du jour et limites de la boutique partagés entre les serveurs.");
-            return true;
-        } catch (Throwable e) {
-            this.getLogger().log(Level.SEVERE, "SHNetwork présent mais mode réseau inutilisable, plugin désactivé.", e);
-            return false;
-        }
-    }
-
     private boolean setupStorage() {
         StorageManager opened = openStorage();
         if (opened == null) {
@@ -279,17 +232,6 @@ public final class SHJobs extends JavaPlugin {
 
     /** Ouvre et initialise le stockage configuré. Null (erreur dans la console) si c'est impossible. */
     private StorageManager openStorage() {
-        if (network != null) {
-            try {
-                StorageManager shared = network.createStorage();
-                shared.init();
-                this.getLogger().info("Database initialized successfully using the shared network database.");
-                return shared;
-            } catch (SQLException e) {
-                this.getLogger().log(Level.SEVERE, "Failed to initialize database. Disabling plugin.", e);
-                return null;
-            }
-        }
         String storageType = configManager.getStorageType().toUpperCase();
         StorageManager storage;
         if (storageType.equals("MYSQL")) {
@@ -350,15 +292,6 @@ public final class SHJobs extends JavaPlugin {
     }
 
     private void loadOrSelectDailyServerState() {
-        if (network != null) {
-            try {
-                network.loadDailyState();
-            } catch (SQLException | RuntimeException e) {
-                this.getLogger().log(Level.SEVERE, "Rotation du jour illisible dans la base partagée, plugin désactivé.", e);
-                this.getServer().getPluginManager().disablePlugin(this);
-            }
-            return;
-        }
         String lastResetDateStr = serverStateConfig.getString("last_reset_date");
         if (lastResetDateStr != null) {
             try {
@@ -408,11 +341,6 @@ public final class SHJobs extends JavaPlugin {
     }
 
     public void saveServerState() {
-        if (network != null) {
-            // Le tirage du jour est en base : l'enregistrer le publie aux autres serveurs
-            network.publishRotation();
-            return;
-        }
         String text = serverStateText();
         if (text == null) {
             return;
@@ -536,7 +464,7 @@ public final class SHJobs extends JavaPlugin {
         return LocalDateTime.now().minusSeconds(resetTime.toSecondOfDay()).toLocalDate();
     }
 
-    /** Retire la tâche de rotation quotidienne (avec SHNetwork : ce serveur n'est plus le meneur). */
+    /** Retire la tâche de rotation quotidienne. */
     public void cancelDailyResetTask() {
         if (dailyResetTaskScheduler != null && !dailyResetTaskScheduler.isCancelled()) {
             dailyResetTaskScheduler.cancel();
@@ -545,32 +473,10 @@ public final class SHJobs extends JavaPlugin {
 
     public void scheduleDailyResetTask() {
         cancelDailyResetTask();
-        if (network != null && !network.isLeader()) {
-            return; // avec SHNetwork, seul le serveur meneur lance la rotation
-        }
-
-        if (network == null) {
-            // Serveur seul : DailyResetTask compare toutes les 10 s le jour de rotation à celui du dernier tirage
-            dailyResetTaskScheduler = new DailyResetTask(this).runTaskTimer(this, 200L, 200L);
-            LocalDateTime next = currentResetDay().plusDays(1).atStartOfDay().plusSeconds(configManager.getDailyResetTime().toSecondOfDay());
-            getLogger().info("Daily reset task scheduled. Next reset at: " + next);
-            return;
-        }
-
-        LocalDateTime now = LocalDateTime.now();
-        LocalTime resetTime = configManager.getDailyResetTime();
-        LocalDateTime nextRun = now.with(resetTime);
-
-        if (now.isAfter(nextRun) || now.equals(nextRun)) {
-            nextRun = nextRun.plusDays(1);
-        }
-
-        Duration durationUntilNextRun = Duration.between(now, nextRun);
-        long ticksUntilNextRun = Math.max(0, durationUntilNextRun.getSeconds() * 20L);
-        long ticksPerDay = 24 * 60 * 60 * 20L;
-
-        dailyResetTaskScheduler = new DailyResetTask(this).runTaskTimer(this, ticksUntilNextRun, ticksPerDay);
-        getLogger().info("Daily reset task scheduled. Next reset at: " + nextRun.toString());
+        // DailyResetTask compare toutes les 10 s le jour de rotation à celui du dernier tirage
+        dailyResetTaskScheduler = new DailyResetTask(this).runTaskTimer(this, 200L, 200L);
+        LocalDateTime next = currentResetDay().plusDays(1).atStartOfDay().plusSeconds(configManager.getDailyResetTime().toSecondOfDay());
+        getLogger().info("Daily reset task scheduled. Next reset at: " + next);
     }
 
     /**
@@ -579,9 +485,8 @@ public final class SHJobs extends JavaPlugin {
      * @param file           fichier dont la syntaxe est invalide : rien n'a été appliqué (null si tout s'est bien passé)
      * @param error          première ligne de l'erreur de ce fichier
      * @param databaseFailed la nouvelle base n'a pas pu être ouverte : l'ancienne reste utilisée
-     * @param networkChanged le bloc reseau a changé : il ne s'applique qu'au redémarrage
      */
-    public record ReloadResult(String file, String error, boolean databaseFailed, boolean networkChanged) {
+    public record ReloadResult(String file, String error, boolean databaseFailed) {
         public boolean failed() {
             return file != null;
         }
@@ -593,24 +498,10 @@ public final class SHJobs extends JavaPlugin {
         return (end < 0 ? text : text.substring(0, end)).trim();
     }
 
-    /** Valeurs du bloc reseau (les sous-sections, objets relus à chaque chargement, ne se comparent pas). */
-    private Map<String, Object> networkSettings() {
-        var section = configManager.getRawConfig().getConfigurationSection("reseau");
-        Map<String, Object> values = new java.util.HashMap<>();
-        if (section != null) {
-            section.getValues(true).forEach((key, value) -> {
-                if (!(value instanceof org.bukkit.configuration.ConfigurationSection)) {
-                    values.put(key, value);
-                }
-            });
-        }
-        return values;
-    }
-
     /**
      * Relit config.yml, messages.yml, menus.yml et custom_items.yml. Si l'un d'eux a une erreur de syntaxe, rien n'est
      * appliqué. La base n'est rouverte que si database.* a changé, et l'ancienne est gardée si la nouvelle ne s'ouvre
-     * pas. La rotation du jour (shjobs_server_state.yml, base partagée) et les données des joueurs ne sont pas touchées.
+     * pas. La rotation du jour (shjobs_server_state.yml) et les données des joueurs ne sont pas touchées.
      */
     public ReloadResult reloadPluginLogic() {
         for (String name : new String[]{"config.yml", "messages.yml", "menus.yml", "custom_items.yml"}) {
@@ -621,13 +512,11 @@ public final class SHJobs extends JavaPlugin {
             try {
                 new YamlConfiguration().load(file);
             } catch (IOException | InvalidConfigurationException e) {
-                return new ReloadResult(name, firstLine(e), false, false);
+                return new ReloadResult(name, firstLine(e), false);
             }
         }
 
         getLogger().info("Reloading SHJobs...");
-        Map<String, Object> networkBefore = networkSettings();
-
         if (dailyResetTaskScheduler != null && !dailyResetTaskScheduler.isCancelled()) dailyResetTaskScheduler.cancel();
         if (realTimeUpdateTaskScheduler != null && !realTimeUpdateTaskScheduler.isCancelled())
             realTimeUpdateTaskScheduler.cancel();
@@ -639,7 +528,7 @@ public final class SHJobs extends JavaPlugin {
         this.customItemManager.loadItems();
 
         boolean databaseFailed = false;
-        if (network == null && !storageSignature().equals(activeStorageSignature)) {
+        if (!storageSignature().equals(activeStorageSignature)) {
             StorageManager fresh = openStorage();
             if (fresh == null) {
                 databaseFailed = true;
@@ -679,17 +568,12 @@ public final class SHJobs extends JavaPlugin {
         this.playerCache.startPeriodicSave();
 
         getLogger().info("SHJobs reloaded successfully.");
-        return new ReloadResult(null, null, databaseFailed, !networkBefore.equals(networkSettings()));
+        return new ReloadResult(null, null, databaseFailed);
     }
 
     // --- Getters ---
     public static SHJobs getInstance() {
         return instance;
-    }
-
-    /** Mode réseau (SHNetwork), nul sur un serveur normal. */
-    public NetworkMode getNetwork() {
-        return network;
     }
 
     public ConfigManager getConfigManager() {

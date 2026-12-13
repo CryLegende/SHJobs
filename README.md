@@ -30,7 +30,7 @@ Utilisé sur : **Opale**.
 - Totaux modifiés dans `config.yml` : `/shjobs reload` les applique aux quêtes en cours des joueurs connectés, les autres les prennent à leur connexion. Une quête dont chaque objectif a déjà atteint son nouveau total se termine et paie tout de suite.
 - XP des niveaux : `experience.default_xp_formula` (XP de chaque étape), `experience.default_exp_per_level` (étapes précises pour tous les métiers, ex. `2: 50`), `experience.jobs.<métier>.exp_per_level` (un seul métier). Une étape baissée donne au joueur, à sa connexion ou au `/shjobs reload`, les niveaux que son XP permet déjà.
 - Quêtes à condition (`requirement` : `condition` + `fallback`) : la rotation reste la même pour tous, mais un joueur qui ne remplit pas la condition (ex. `%superior_island_level_int% >= 1500` pour le granite du générateur niveau 3) reçoit la quête `fallback` dans cette case. Une quête pas encore commencée suit la condition à chaque connexion et `/shjobs reload` ; commencée, elle reste. Rien n'est dit au joueur. Le remplacement peut lui-même avoir une condition (chaîne de 5 au plus), et `selection_weight: 0` fait une quête qui ne sort jamais au tirage, seulement en remplacement : c'est ainsi que sont faites les versions débutant (condition `%shjobs_player_level_<métier>% >= 5`).
-- Rotation sans SHNetwork : le jour de rotation est vérifié toutes les 10 s, la rotation part à l'heure de `general.daily_reset_time` et jamais deux fois le même jour, redémarrage compris.
+- Rotation : le jour de rotation est vérifié toutes les 10 s, la rotation part à l'heure de `general.daily_reset_time` et jamais deux fois le même jour, redémarrage compris.
 - Chaque quête du jour note le jour de sa rotation. Un joueur absent à minuit reçoit les nouvelles quêtes à sa connexion, même quand une quête ressort le lendemain avec le même identifiant. `daily_jobs_days_since` (dans `shjobs_server_state.yml`) garde le premier jour noté : une quête enregistrée sans jour date d'avant et est refaite dès le jour suivant. Passé ce jour, ses lignes ne servent plus : elles sont supprimées de la base au démarrage, avant la lecture des joueurs (en SQLite, le fichier est ensuite compacté). Une fois fait, il n'y a plus rien à supprimer.
 - Un bloc posé par un joueur ne fait pas avancer un objectif de casse quand il le recasse (`general.placed_blocks_count: false`). La position est gardée dans les données du chunk, suit les pistons et survit aux redémarrages.
 - Progression pendant le travail (`general.progress_actionbar`) : quand un objectif passe 25, 50 puis 75 % de son total, le joueur voit une barre d'action brève (`jobs.progress_actionbar` de `messages.yml`, ex. « Pêcheur · Pêcher Morues 30/40 »). Une seule fois par seuil et par objectif, jamais à chaque action, rien à 100 % ni pour un objectif de moins de `min_amount` unités (4). Seuils réglables, `enabled: false` coupe tout. Le calcul compare la progression avant et après l'action, sans tâche ni accès à la base.
@@ -52,22 +52,7 @@ Objets de référence de la boutique : la revente (`sell_item_id` d'un article d
 ## Dépendances
 
 - Obligatoires : `PlaceholderAPI`
-- Optionnelles : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console), `SHNetwork` (plusieurs serveurs de jeu, voir plus bas), `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex)
-
-## Plusieurs serveurs de jeu
-
-Sans SHNetwork, le plugin tourne seul : stockage de `database.type`, rotation du jour dans `shjobs_server_state.yml`, limites de la boutique dans `daily_limits.yml`.
-
-Avec SHNetwork (et `reseau.actif: true`, par défaut), tout est partagé dans la base MariaDB du bloc `reseau.base-de-donnees` (`database.type` est alors ignoré) :
-
-- **Joueurs** : points, niveaux et quêtes du jour (tables `shjobs_player_data`, `shjobs_player_jobs`, `shjobs_player_daily_jobs`). Un joueur est lu à sa connexion, une fois que le serveur qu'il quitte a fini de le sauvegarder, et écrit à son départ.
-- **Rotation du jour** : une seule ligne (`shjobs_state`) avec un numéro de version. Le serveur meneur la prend à l'heure de rotation, les autres l'appliquent quand le bus leur annonce la nouvelle version (ou à la relecture de la ligne toutes les `reseau.relecture-rotation-secondes`). Un joueur qui change de serveur garde donc ses quêtes du jour.
-- **Limites de la boutique** : compteurs par jour, joueur et article (`shjobs_daily_limits`), incrémentés de façon atomique. Changer de serveur ne les remet pas à zéro.
-- **Commandes d'admin** : `/shjobs exp`, `level` et `points` sur un joueur connecté sur un autre serveur sont exécutés sur son serveur. `/shjobs resetdaily` tourne sur n'importe quel serveur et la rotation est la même partout.
-
-`/shjobs import` (permission `shjobs.admin.import`) reprend dans la base partagée les joueurs de `database/shjobs_data.db` et les limites de `daily_limits.yml`. Un joueur déjà en base n'est pas touché, la commande peut être relancée. La rotation du jour de `shjobs_server_state.yml` est reprise toute seule au premier démarrage en mode réseau.
-
-Le bloc `reseau` demande un redémarrage.
+- Optionnelles : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console), `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex)
 
 ## Commandes
 
@@ -91,7 +76,6 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `shopitem change <slot 1-6> [id_article]` | Change un article de la boutique du jour. | `shjobs.admin.shop.changeitem` |
 | `resetdaily [joueur]` | Sans joueur : force la rotation des jobs et de la boutique pour tous. Avec un joueur (pseudo ou UUID) : refait à neuf ses seules quêtes du jour et oublie ses achats du jour, tout de suite s'il est connecté, à sa connexion sinon. | `shjobs.admin.resetdaily` |
 | `resetlimits <joueur> [id_article]` | Remet à zéro les limites d'achat et de revente du jour d'un joueur, pour tous les articles ou pour un seul. | `shjobs.admin.resetlimits` |
-| `import` | Reprend les données de ce serveur dans la base partagée (mode réseau). | `shjobs.admin.import` |
 | `customitem save <id>` | Enregistre l'objet en main dans `custom_items.yml`. | `shjobs.admin.customitem` et `.customitem.save` |
 | `customitem list` | Liste les objets enregistrés. | `shjobs.admin.customitem` et `.customitem.list` |
 | `customitem give <id> [joueur]` | Donne une copie d'un objet enregistré. | `shjobs.admin.customitem` et `.customitem.give` |
@@ -117,7 +101,6 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `shjobs.admin.shop.changeitem` | `/shjobs shopitem change`. | `op` |
 | `shjobs.admin.resetdaily` | `/shjobs resetdaily`. | `op` |
 | `shjobs.admin.resetlimits` | `/shjobs resetlimits`. | `op` |
-| `shjobs.admin.import` | `/shjobs import`. | `op` |
 | `shjobs.admin.customitem` | Entrée de `/shjobs customitem` (chaque action a sa permission). | `op` |
 | `shjobs.admin.customitem.save` | `/shjobs customitem save`. | `op` |
 | `shjobs.admin.customitem.list` | `/shjobs customitem list`. | `op` |

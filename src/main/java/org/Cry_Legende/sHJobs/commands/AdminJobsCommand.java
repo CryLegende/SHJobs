@@ -37,7 +37,7 @@ public class AdminJobsCommand implements CommandExecutor {
 
     /** Sous-commandes d'administration dans l'ordre d'affichage de la ligne d'usage, avec les permissions qui les ouvrent. */
     private static final List<String> SUBCOMMANDS = List.of("reload", "list", "exp", "level", "points", "playerinfo",
-        "job", "shopitem", "resetdaily", "resetlimits", "customitem", "import");
+        "job", "shopitem", "resetdaily", "resetlimits", "customitem");
 
     private final SHJobs plugin;
     private final JobsCommand jobsCommand;
@@ -61,7 +61,6 @@ public class AdminJobsCommand implements CommandExecutor {
             case "resetdaily" -> List.of(PERM + "resetdaily");
             case "resetlimits" -> List.of(PERM + "resetlimits");
             case "customitem" -> List.of(PERM + "customitem");
-            case "import" -> List.of(PERM + "import");
             default -> List.of();
         };
     }
@@ -135,27 +134,13 @@ public class AdminJobsCommand implements CommandExecutor {
                     handleResetDailyPlayer(sender, label, args);
                     break;
                 }
-                if (plugin.getNetwork() != null) {
-                    // Avec SHNetwork, une seule rotation pour tous les serveurs : elle est prise en base puis publiée
-                    plugin.getNetwork().roll(true);
-                } else {
-                    plugin.getJobManager().selectNewDailyJobs(plugin.getLastResetDate());
-                    plugin.getShopManager().selectNewDailyShopItems();
-                }
+                plugin.getJobManager().selectNewDailyJobs(plugin.getLastResetDate());
+                plugin.getShopManager().selectNewDailyShopItems();
                 plugin.getMessages().sendMessage(sender, "admin.daily_reset_forced");
                 break;
 
             case "resetlimits":
                 handleResetLimitsCommand(sender, label, args);
-                break;
-
-            case "import":
-                if (plugin.getNetwork() == null) {
-                    plugin.getMessages().sendMessage(sender, "admin.import.not_network");
-                    return true;
-                }
-                plugin.getMessages().sendMessage(sender, "admin.import.started");
-                plugin.getNetwork().importLocal(sender);
                 break;
 
             default:
@@ -175,27 +160,6 @@ public class AdminJobsCommand implements CommandExecutor {
         if (result.databaseFailed()) {
             plugin.getMessages().sendMessage(sender, "admin.reload_database_failed");
         }
-        if (result.networkChanged()) {
-            plugin.getMessages().sendMessage(sender, "admin.reload_network_restart");
-        }
-    }
-
-    /**
-     * Avec SHNetwork : si le joueur visé est connecté sur un autre serveur, ses données sont en mémoire là-bas et ne
-     * seront écrites en base qu'à son départ. La commande est donc lancée sur son serveur, avec la permission de
-     * l'émetteur vérifiée ici. Vrai si elle a été envoyée.
-     */
-    private boolean sendToPlayerServer(CommandSender sender, String targetName, String permission, String[] args) {
-        if (plugin.getNetwork() == null || !sender.hasPermission(permission)) {
-            return false;
-        }
-        Optional<String> server = plugin.getNetwork().otherServerOf(targetName);
-        if (server.isEmpty()) {
-            return false;
-        }
-        plugin.getNetwork().runFor(targetName, "shjobsadmin " + String.join(" ", args));
-        plugin.getMessages().sendMessage(sender, "admin.remote_sent", "%player%", targetName, "%server%", server.get());
-        return true;
     }
 
     private static boolean isGiveRemoveSet(String action) {
@@ -211,9 +175,6 @@ public class AdminJobsCommand implements CommandExecutor {
     private void handleResetDailyPlayer(CommandSender sender, String label, String[] args) {
         if (args.length != 2) {
             plugin.getMessages().sendMessage(sender, "admin.resetdaily.usage", "%label%", label);
-            return;
-        }
-        if (sendToPlayerServer(sender, args[1], PERM + "resetdaily", args)) {
             return;
         }
         UUID uuid = parseUuid(args[1]);
@@ -288,9 +249,6 @@ public class AdminJobsCommand implements CommandExecutor {
         String itemId = args.length > 2 ? args[2] : null;
         if (itemId != null && plugin.getShopManager().getShopItemTemplate(itemId).isEmpty()) {
             plugin.getMessages().sendMessage(sender, "common.invalid_shop_item_id", "%id%", itemId);
-            return;
-        }
-        if (sendToPlayerServer(sender, args[1], PERM + "resetlimits", args)) {
             return;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
@@ -457,9 +415,6 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "common.no_permission");
             return;
         }
-        if (sendToPlayerServer(sender, args[2], PERM + "exp." + action, args)) {
-            return;
-        }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
         Optional<JobType> jobTypeOpt = JobType.fromString(args[3]);
         long amount;
@@ -511,9 +466,6 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
 
-        if (sendToPlayerServer(sender, args[2], PERM + "level.set", args)) {
-            return;
-        }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
         Optional<JobType> jobTypeOpt = JobType.fromString(args[3]);
         int level;
@@ -568,9 +520,6 @@ public class AdminJobsCommand implements CommandExecutor {
         }
         if (!sender.hasPermission(PERM + "points." + action)) {
             plugin.getMessages().sendMessage(sender, "common.no_permission");
-            return;
-        }
-        if (sendToPlayerServer(sender, args[2], PERM + "points." + action, args)) {
             return;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);

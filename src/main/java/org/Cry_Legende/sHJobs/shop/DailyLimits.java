@@ -1,8 +1,6 @@
 package org.Cry_Legende.sHJobs.shop;
 
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.Cry_Legende.sHJobs.network.SharedDb;
-import org.Cry_Legende.sHJobs.network.SharedLimits;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -12,8 +10,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /**
@@ -24,9 +20,6 @@ import java.util.logging.Level;
  * Une revente compte une « unité » de l'article (ex. redstone_stack = 3 redstone). Les compteurs repartent à zéro
  * avec la rotation quotidienne de la boutique (date {@code last_reset_date}) et sont gardés dans
  * {@code daily_limits.yml} : se reconnecter ou redémarrer le serveur ne les remet pas à zéro.
- * <p>
- * Avec SHNetwork, les compteurs sont en base (table {@code shjobs_daily_limits}) : ceux d'un joueur sont lus à sa
- * connexion et chaque ajout est un incrément atomique, donc changer de serveur ne remet rien à zéro.
  */
 public final class DailyLimits {
 
@@ -48,22 +41,10 @@ public final class DailyLimits {
     private String day;
     private boolean saveScheduled;
 
-    // Mode réseau : base partagée et dernière écriture en cours de chaque joueur
-    private SharedLimits shared;
-    private SharedDb sharedDb;
-    private final Map<UUID, CompletableFuture<Void>> writes = new ConcurrentHashMap<>();
-
     public DailyLimits(SHJobs plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "daily_limits.yml");
         load();
-    }
-
-    /** Passe en mode réseau : les compteurs vivent en base, plus dans daily_limits.yml. */
-    public void useSharedStore(SharedDb sharedDb) {
-        this.sharedDb = sharedDb;
-        this.shared = new SharedLimits(sharedDb);
-        this.counts.clear();
     }
 
     private void load() {
@@ -129,17 +110,12 @@ public final class DailyLimits {
         }
         roll();
         counts.computeIfAbsent(player, k -> new HashMap<>()).computeIfAbsent(itemId, k -> new int[2])[kind.ordinal()] += amount;
-        if (shared != null) {
-            write(player, itemId, kind, amount);
-            return;
-        }
         scheduleSave();
     }
 
     /**
      * Remet à zéro les compteurs d'achat et de revente du jour d'un joueur, pour un article ({@code itemId}) ou pour
-     * tous ({@code itemId} nul). Le futur rend le nombre d'articles remis à zéro ; en mode réseau il se termine une
-     * fois la base à jour, après les écritures déjà en cours du joueur.
+     * tous ({@code itemId} nul). Le futur rend le nombre d'articles remis à zéro.
      */
     public CompletableFuture<Integer> reset(UUID player, String itemId) {
         roll();
@@ -156,87 +132,14 @@ public final class DailyLimits {
                 }
             }
         }
-        if (shared == null) {
-            if (cleared > 0) {
-                scheduleSave();
-            }
-            return CompletableFuture.completedFuture(cleared);
+        if (cleared > 0) {
+            scheduleSave();
         }
-        String resetDay = day;
-        CompletableFuture<Integer> deleted = new CompletableFuture<>();
-        CompletableFuture<Void> next = writes.compute(player, (id, previous) -> {
-            CompletableFuture<Void> start = previous == null ? CompletableFuture.completedFuture(null) : previous.handle((r, t) -> null);
-            CompletableFuture<Integer> rows = start.thenCompose(ignored -> sharedDb.async(() -> shared.reset(resetDay, player, itemId)));
-            rows.whenComplete((n, t) -> {
-                if (t != null) {
-                    deleted.completeExceptionally(t);
-                } else {
-                    deleted.complete(n);
-                }
-            });
-            return rows.handle((r, t) -> (Void) null);
-        });
-        next.whenComplete((r, t) -> writes.remove(player, next));
-        return deleted;
-    }
-
-    /** Mode réseau : incrément en base, les écritures d'un même joueur partent l'une après l'autre. */
-    private void write(UUID player, String itemId, Kind kind, int amount) {
-        String writeDay = day;
-        boolean sold = kind == Kind.SOLD;
-        CompletableFuture<Void> next = writes.compute(player, (id, previous) -> {
-            CompletableFuture<Void> start = previous == null ? CompletableFuture.completedFuture(null) : previous.handle((r, t) -> null);
-            return start.thenCompose(ignored -> sharedDb.async(() -> {
-                shared.add(writeDay, player, itemId, sold, amount);
-                return (Void) null;
-            }));
-        });
-        next.whenComplete((r, t) -> {
-            if (t != null) {
-                plugin.getLogger().log(Level.SEVERE, "Limite de la boutique non enregistrée pour " + player + " (" + itemId + ").", t);
-            }
-            writes.remove(player, next);
-        });
-    }
-
-    /**
-     * Mode réseau : lit en base les compteurs du joueur pour le jour de la boutique. Le futur se termine sur le fil
-     * principal, une fois les compteurs en mémoire.
-     */
-    public CompletableFuture<Void> loadPlayer(UUID player) {
-        String queryDay = plugin.getLastResetDate().toString();
-        return sharedDb.async(() -> shared.load(queryDay, player)).thenAcceptAsync(perItem -> {
-            roll();
-            if (queryDay.equals(day)) {
-                counts.put(player, perItem);
-            }
-        }, runnable -> plugin.getServer().getScheduler().runTask(plugin, runnable));
-    }
-
-    /** Mode réseau : futur terminé quand toutes les écritures en cours du joueur sont faites. */
-    public CompletableFuture<Void> flush(UUID player) {
-        CompletableFuture<Void> pending = writes.get(player);
-        return pending == null ? CompletableFuture.completedFuture(null) : pending.handle((r, t) -> null);
-    }
-
-    /** Mode réseau : oublie les compteurs d'un joueur parti (ils sont en base). Fil principal. */
-    public void forget(UUID player) {
-        if (shared != null) {
-            counts.remove(player);
-        }
-    }
-
-    /** Mode réseau : attend les écritures en cours de tous les joueurs, au plus {@code timeoutMs} (arrêt du plugin). */
-    public void flushAll(long timeoutMs) {
-        try {
-            CompletableFuture.allOf(writes.values().toArray(new CompletableFuture[0])).handle((r, t) -> null).get(timeoutMs, TimeUnit.MILLISECONDS);
-        } catch (Exception e) {
-            plugin.getLogger().warning("Écritures des limites de la boutique encore en cours à l'arrêt : " + e);
-        }
+        return CompletableFuture.completedFuture(cleared);
     }
 
     private void scheduleSave() {
-        if (shared != null || saveScheduled || !plugin.isEnabled()) {
+        if (saveScheduled || !plugin.isEnabled()) {
             return;
         }
         saveScheduled = true;
@@ -261,11 +164,8 @@ public final class DailyLimits {
         }
     }
 
-    /** Contenu de daily_limits.yml, null en mode réseau (les compteurs sont en base). Fil principal. */
+    /** Contenu de daily_limits.yml. Fil principal. */
     private String fileText() {
-        if (shared != null) {
-            return null;
-        }
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("day", day);
         for (Map.Entry<UUID, Map<String, int[]>> player : counts.entrySet()) {

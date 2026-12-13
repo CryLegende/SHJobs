@@ -29,7 +29,6 @@ admin:
   # %file% : fichier en erreur, %error% : première ligne de l'erreur
   reload_failed: "&7&l« &c&lSH &8&l» &7Rechargement annulé, erreur dans &c%file% &7: &c%error%&7. L'ancienne configuration reste active."
   reload_database_failed: "&7&l« &6&lSH &8&l» &7Les nouveaux réglages de &6database &7sont inutilisables : la connexion précédente est conservée."
-  reload_network_restart: "&7&l« &e&lSH &8&l» &7Le bloc &ereseau &7ne s'applique qu'au prochain redémarrage."
   daily_reset_forced: "&7&l« &a&lSH &8&l» &7Reset journalier des jobs et de la boutique &aforcé&7."
   # /shjobs resetdaily <joueur> : quêtes du jour d'un seul joueur refaites à neuf
   resetdaily:
@@ -83,13 +82,6 @@ admin:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs shopitem change <slot 1-6> [item_id]"
     success: "&7&l« &a&lSH &8&l» &7Item de boutique du slot &a%slot%&7 changé en '&a%item_id%&7'."
     failure: "&7&l« &c&lSH &8&l» &7Échec du changement de l'item de boutique pour le slot &c%slot%&7."
-  # Avec SHNetwork : joueur connecté sur un autre serveur, la commande y est envoyée
-  remote_sent: "&7&l« &e&lSH &8&l» &a%player% &7est connecté sur &e%server%&7 : commande envoyée sur ce serveur."
-  import:
-    not_network: "&7&l« &c&lSH &8&l» &7Cette commande demande SHNetwork et le mode réseau actif."
-    started: "&7&l« &e&lSH &8&l» &7Reprise des données de ce serveur dans la base partagée..."
-    done: "&7&l« &a&lSH &8&l» &7Reprise terminée : &a%players% joueurs &7repris, &a%present% &7déjà en base, &a%limits% &7compteurs de limites."
-    failure: "&7&l« &c&lSH &8&l» &7Reprise impossible : &c%error%&7."
   # /shjobs list : rotation du jour, ou tous les ids avec list jobs / list shop
   list:
     header: "&7&l« &e&lSH &8&l» &fRotation du jour &8| &7prochaine dans &e%time%"

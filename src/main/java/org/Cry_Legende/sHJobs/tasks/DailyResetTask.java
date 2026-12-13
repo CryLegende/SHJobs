@@ -16,12 +16,7 @@ public class DailyResetTask extends BukkitRunnable {
 
     @Override
     public void run() {
-        if (plugin.getNetwork() != null) {
-            // Avec SHNetwork, la rotation est une seule ligne en base : le serveur meneur la prend, les autres l'appliquent
-            plugin.getNetwork().rollScheduled();
-            return;
-        }
-        // Serveur seul : la tâche passe toutes les 10 s et ne tire que quand le jour de rotation change. Un minuteur
+        // La tâche passe toutes les 10 s et ne tire que quand le jour de rotation change. Un minuteur
         // de 24 h en ticks partait une seconde trop tôt (23:59:59), notait la veille comme date du tirage, et le
         // démarrage de 06:00 retirait alors une deuxième série de quêtes dans la même journée.
         LocalDate day = plugin.currentResetDay();

@@ -454,8 +454,7 @@ public class ShopManager {
     }
 
     /**
-     * Tire 6 articles du jour de manière aléatoire pondérée, sans rien appliquer : avec SHNetwork, le serveur
-     * qui gagne la rotation en base publie ce tirage, les autres serveurs ne tirent pas.
+     * Tire 6 articles du jour de manière aléatoire pondérée, sans rien appliquer.
      */
     public List<String> pickDailyShopItemIds() {
         List<String> newShopItemIds = new ArrayList<>(Collections.nCopies(6, null));
