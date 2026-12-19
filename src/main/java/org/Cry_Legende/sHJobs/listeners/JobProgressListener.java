@@ -7,6 +7,7 @@ import org.Cry_Legende.sHJobs.jobs.JobAction;
 import org.Cry_Legende.sHJobs.jobs.JobObjective;
 import org.Cry_Legende.sHJobs.jobs.JobType; // Pour les récompenses
 import org.Cry_Legende.sHJobs.jobs.PlacedBlocks;
+import org.Cry_Legende.sHJobs.utils.StackKills;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerHarvestBlockEvent;
@@ -257,13 +258,15 @@ public class JobProgressListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDeath(EntityDeathEvent event) {
-        if (event.getEntity().getKiller() != null) {
-            Player killer = event.getEntity().getKiller();
-            org.bukkit.entity.EntityType entityType = event.getEntityType();
-            boolean byProjectile = event.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent damage
-                && damage.getDamager() instanceof Projectile;
-            handleObjectiveProgress(killer, JobAction.KILL, entityType, byProjectile, 1);
+        Player killer = event.getEntity().getKiller();
+        if (killer == null || !hasPendingObjective(killer, JobAction.KILL)) {
+            return;
         }
+        org.bukkit.entity.EntityType entityType = event.getEntityType();
+        boolean byProjectile = event.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent damage
+            && damage.getDamager() instanceof Projectile;
+        // Une pile WildStacker tuée d'un coup (Boucher, gros dégâts) compte chacune de ses créatures mortes
+        handleObjectiveProgress(killer, JobAction.KILL, entityType, byProjectile, StackKills.deaths(event.getEntity()));
     }
 
     /** Table de forgeron : une garniture (TRIM) ou une amélioration en netherite (UPGRADE) récupérée. */

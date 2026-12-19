@@ -6,7 +6,7 @@
 
     <groupId>org.Cry_Legende</groupId>
     <artifactId>SHJobs</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1</version>
     <packaging>jar</packaging>
 
     <name>SHJobs</name>
@@ -81,6 +81,10 @@
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
         </repository>
+        <repository>
+            <id>bg-repo</id>
+            <url>https://repo.bg-software.com/repository/api/</url>
+        </repository>
     </repositories>
 
     <dependencies>
@@ -115,6 +119,13 @@
             <scope>provided</scope>
         </dependency>
         <!-- Facultatif a l'execution (softdepend) : sans lui, les tetes de joueurs n'ont pas de skin -->
+        <!-- WildStacker : une pile tuée d'un coup compte chacune de ses créatures (objectif KILL) -->
+        <dependency>
+            <groupId>com.bgsoftware</groupId>
+            <artifactId>WildStackerAPI</artifactId>
+            <version>2026.3</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.Cry_Legende</groupId>
             <artifactId>SHSkins</artifactId>

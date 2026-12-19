@@ -36,7 +36,7 @@ Utilisé sur : **Opale**.
 - Progression pendant le travail (`general.progress_actionbar`) : quand un objectif passe 25, 50 puis 75 % de son total, le joueur voit une barre d'action brève (`jobs.progress_actionbar` de `messages.yml`, ex. « Pêcheur · Pêcher Morues 30/40 »). Une seule fois par seuil et par objectif, jamais à chaque action, rien à 100 % ni pour un objectif de moins de `min_amount` unités (4). Seuils réglables, `enabled: false` coupe tout. Le calcul compare la progression avant et après l'action, sans tâche ni accès à la base.
 - Fin d'une quête : une seule ligne de titre (`jobs.job_completed`, « « SH » Métier Pêcheur • quête du jour Pêche Morue terminée (3/6 aujourd'hui) », compte des quêtes du jour terminées, tous métiers), puis les lignes de gain (`rewards.exp_gained`, `points_gained`, `level_up`). Une quête à plusieurs objectifs annonce chaque objectif atteint tant qu'il en reste à finir (`jobs.objective_completed`, `objective_completed_one_left`) ; le dernier ne dit rien de plus que la fin de quête.
 - Les actions d'un même joueur peuvent arriver sur plusieurs fils de région (DivineMC) : l'ajout à un objectif est atomique et une quête ne se termine (message et récompenses) qu'une fois.
-- Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
+- Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident ; une pile WildStacker tuée d'un coup compte chacune de ses créatures), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
 
 ## Objets de la boutique (`custom_items.yml`)
 
@@ -52,7 +52,7 @@ Objets de référence de la boutique : la revente (`sell_item_id` d'un article d
 ## Dépendances
 
 - Obligatoires : `PlaceholderAPI`
-- Optionnelles : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console), `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex)
+- Optionnelles : `SHLogs` (journal de la boutique et des niveaux, sinon écrits dans la console), `SHSkins` (têtes des joueurs avec leur skin, sinon têtes sans texture : Steve ou Alex), `WildStacker` (objectif `KILL` : une pile tuée d'un coup compte chacune de ses créatures, sinon chaque mort vaut 1)
 
 ## Commandes
 
