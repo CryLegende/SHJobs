@@ -73,11 +73,18 @@ admin:
     header: "&7&l« &6&lSH &8&l» &fInformation métiers &8| &e%player%"
     points: "&7JobsCoins: &e%points%"
     job_entry: "&e%job_type%&7: Niv. &e%level% &7| XP Totale: &e%exp% &7| Prog.: (&e%exp_progress%&7)"
+    # Quêtes du jour du joueur, une ligne chacune : %job_type%, %name%, %id%, %progress% (fait/total par objectif),
+    # %changed% (quest_changed_mark si le joueur l'a obtenue par un changement).
+    quest_entry: "&8 • &7%job_type% &8: &f%name% &8(%id%) &e%progress%%changed%"
+    quest_done: "&8 • &7%job_type% &8: &a✔ %name% &8(%id%)%changed%"
+    quest_changed_mark: " &8[changée]"
     footer: "&e------------------------------------------"
   job_change:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs job change <slot 1-6> [template_id]"
     success: "&7&l« &a&lSH &8&l» &7Job journalier du slot &a%slot%&7 changé en '&a%template_id%&7'."
     failure: "&7&l« &c&lSH &8&l» &7Échec du changement du job journalier pour le slot &c%slot%&7."
+    # Refusé quand chaque joueur tire ses propres quêtes (config.yml : general.per_player_draw).
+    per_player: "&7&l« &c&lSH &8&l» &7Chaque joueur tire ses propres quêtes : utilisez &c/%label% resetdaily <joueur>&7."
   shopitem_change:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs shopitem change <slot 1-6> [item_id]"
     success: "&7&l« &a&lSH &8&l» &7Item de boutique du slot &a%slot%&7 changé en '&a%item_id%&7'."
@@ -136,6 +143,13 @@ menu:
 jobs:
   # Objectif atteint d'une quête qui en a encore d'autres à finir (rien pour le dernier : la fin de quête suffit).
   # %objective_name% objectif, %job_name% quête, %job_type% métier, %remaining% objectifs restants.
+  # Changement d'une quête du jour depuis /jobs (config.yml : general.quest_changes_per_job). %job_type% métier,
+  # %old% quête rendue, %new% quête reçue.
+  quest_changed: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7quête &f%old% &7remplacée par &a%new%&7."
+  # Refus : quête déjà commencée, changement du jour déjà fait dans ce métier, aucune autre quête possible.
+  quest_change_started: "&7&l« &c&lSH &8&l» &7Cette quête est commencée, elle ne peut plus être changée."
+  quest_change_none_left: "&7&l« &c&lSH &8&l» &7Vous avez déjà changé une quête &c%job_type% &7aujourd'hui."
+  quest_change_nothing_else: "&7&l« &c&lSH &8&l» &7Aucune autre quête &c%job_type% &7n'est possible pour vous aujourd'hui."
   objective_completed: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, encore &a%remaining% &7pour finir &a%job_name%&7."
   # Même chose quand il n'en reste plus qu'un.
   objective_completed_one_left: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, plus qu'un pour finir &a%job_name%&7."
@@ -184,10 +198,14 @@ shop:
   lore_status_not_enough_points: "&cPas assez de points !"
   # Limites quotidiennes (purchase_limit_per_day / sell_limit_per_day dans config.yml). %used% %limit% %item_name%
   purchase_limit_reached: "&7&l« &c&lSH &8&l» &7Limite atteinte : &c%limit% achat(s) &7de %item_name% &7par jour. Revenez après la prochaine rotation."
+  # Plafond du jour tous articles confondus (config.yml : general.max_purchases_per_day / max_sales_per_day).
+  daily_purchase_cap_reached: "&7&l« &c&lSH &8&l» &7Vous avez fait vos &c%limit% achats &7du jour. Revenez après la prochaine rotation."
+  daily_sale_cap_reached: "&7&l« &c&lSH &8&l» &7Vous avez fait vos &c%limit% reventes &7du jour. Revenez après la prochaine rotation."
   sell_limit_reached: "&7&l« &c&lSH &8&l» &7Limite atteinte : &c%limit% revente(s) &7de %item_name% &7par jour. Revenez après la prochaine rotation."
   lore_purchase_limit: "&8• &7Achats aujourd'hui : &f%used%&7/&f%limit%"
   lore_sell_limit: "&8• &7Reventes aujourd'hui : &f%used%&7/&f%limit%"
-  lore_status_level_required: "&cNiveau de métier requis non atteint."
+  # %required_level% niveau demandé, %job_name% métier.
+  lore_status_level_required: "&cNiveau %required_level% %job_name% &crequis."
   lore_status_can_purchase: "&eCliquez pour acheter !"
   already_purchased_today: "&7&l« &c&lSH &8&l» &7Vous avez déjà acheté l'article '&c%item_name%&7' aujourd'hui."
   lore_status_already_purchased: "&cDéjà acheté aujourd'hui !"

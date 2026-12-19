@@ -68,6 +68,11 @@
 #   %shjobs_leaderboard_<métier>_<rang 1-10>_<name|level|exp>%  Joueur d'un rang du classement du métier.
 #   %shjobs_player_job_daily_<slot 1-6>_name%                   Nom du job journalier du slot.
 #   %shjobs_player_job_daily_<slot 1-6>_progress%               Progression du job journalier du slot.
+#                                                               Tirage par joueur : la case est le métier (1 Bûcheron…
+#                                                               6 Pêcheur), la quête montrée est la plus avancée de ses
+#                                                               quêtes pas finies, « Terminé » quand toutes le sont.
+#   %shjobs_player_job_daily_<slot 1-6>_<n>_name|progress%      Tirage par joueur : n-ième quête du métier (1 = première).
+#   %shjobs_player_daily_done%  %shjobs_player_daily_total%     Quêtes du jour finies et données, tous métiers.
 
 # --- Database Settings ---
 database:
@@ -125,6 +130,20 @@ general:
   # Une quête par métier chaque jour : case 1 Bûcheron, 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur
   # (tirage pondéré par selection_weight parmi les quêtes du métier). false = 6 quêtes au hasard, tous métiers mêlés.
   one_job_per_type: true
+  # Tirage par joueur : chaque joueur tire ses propres quêtes du jour, quests_per_job par métier (1 à 5), toutes
+  # différentes, chacune passée par sa chaîne de remplacement (requirement). /jobs montre un item par métier avec ses
+  # quêtes dans le lore. false = la rotation commune d'une quête par métier (one_job_per_type).
+  per_player_draw: true
+  quests_per_job: 3
+  # Changements gratuits par métier et par jour, depuis /jobs (clic gauche, clic droit, Shift + clic = quête 1, 2, 3),
+  # seulement sur une quête pas commencée. 0 = aucun changement.
+  quest_changes_per_job: 1
+  # Plafond d'achats et de reventes par joueur et par jour, tous articles confondus (0 = aucun plafond), en plus des
+  # limites par article. Remis à zéro à la rotation.
+  max_purchases_per_day: 6
+  max_sales_per_day: 4
+  # Son d'une quête changée depuis /jobs.
+  quest_change_sound: ITEM_BOOK_PAGE_TURN:0.8:1.0
   # Paliers : à partir de ce niveau dans le métier de la quête, ses objectifs et son XP sont multipliés (les points
   # ne changent pas). Le palier est fixé quand la quête du jour est attribuée. Liste vide = aucun palier.
   # Menu : ligne main_jobs_menu.daily_job_tier_lore de menus.yml.

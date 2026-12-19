@@ -196,7 +196,13 @@ public class SHJobsExpansion extends PlaceholderExpansion {
         }
 
         // --- Daily Job Placeholders ---
-        // Format: %shjobs_player_job_daily_<slot>_...%
+        // %shjobs_player_daily_done% / %shjobs_player_daily_total% : quêtes du jour finies / données, tous métiers
+        if (params.equals("player_daily_done") || params.equals("player_daily_total")) {
+            int[] tally = plugin.getJobManager().dailyTally(playerData);
+            return String.valueOf(params.endsWith("done") ? tally[0] : tally[1]);
+        }
+        // Format: %shjobs_player_job_daily_<slot>_...% ; en tirage par joueur, la case est le métier et
+        // %shjobs_player_job_daily_<slot>_<n>_...% donne sa n-ième quête (1 = la première)
         if (params.startsWith("player_job_daily_")) {
             String[] parts = params.split("_");
             if (parts.length >= 5) { // e.g., player_job_daily_1_name
@@ -204,13 +210,26 @@ public class SHJobsExpansion extends PlaceholderExpansion {
                     int slot = Integer.parseInt(parts[3]);
                     if (slot < 1 || slot > 6) return plugin.getMessages().getRawMessage("papi.invalid_slot");
 
+                    boolean perPlayer = plugin.getJobManager().isPerPlayerDraw();
                     List<String> dailyJobIds = plugin.getJobManager().getCurrentDailyJobTemplateIds();
-                    if (slot - 1 >= dailyJobIds.size() || dailyJobIds.get(slot - 1) == null) {
+                    if (!perPlayer && (slot - 1 >= dailyJobIds.size() || dailyJobIds.get(slot - 1) == null)) {
                         return plugin.getMessages().getMessage("papi.job_not_available", false);
                     }
 
-                    // La quête du joueur dans cette case : celle de la rotation ou sa quête de remplacement
-                    Optional<DailyJob> dailyJobOpt = plugin.getJobManager().dailyJobForSlot(playerData, slot - 1);
+                    // La quête du joueur dans cette case : celle de la rotation ou sa quête de remplacement ; en tirage
+                    // par joueur, la n-ième quête du métier, ou la plus avancée de ses quêtes pas finies
+                    Optional<DailyJob> dailyJobOpt;
+                    if (parts.length >= 6 && parts[4].chars().allMatch(Character::isDigit) && !parts[4].isEmpty()) {
+                        int n = Integer.parseInt(parts[4]);
+                        List<DailyJob> quests = plugin.getJobManager().questsForSlot(playerData, slot - 1);
+                        if (n < 1 || n > quests.size()) {
+                            return plugin.getMessages().getMessage("papi.job_not_available", false);
+                        }
+                        dailyJobOpt = Optional.of(quests.get(n - 1));
+                        parts = new String[]{parts[0], parts[1], parts[2], parts[3], parts[5]};
+                    } else {
+                        dailyJobOpt = plugin.getJobManager().dailyJobForSlot(playerData, slot - 1);
+                    }
                     Optional<JobTemplate> templateOpt = dailyJobOpt
                         .flatMap(job -> plugin.getJobManager().getJobTemplate(job.getTemplate().getId()));
 

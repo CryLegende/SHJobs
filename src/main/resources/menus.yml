@@ -9,6 +9,36 @@ menus:
     # Variables : %tier_multiplier% (ex. 1,5) et %tier_level% (niveau où le palier commence).
     daily_job_tier_lore:
       - "&8• &7Palier &e×%tier_multiplier% &7dès le niveau &e%tier_level%"
+    # Tirage par joueur (config.yml : general.per_player_draw) : chaque daily_job_N montre le métier N (1 Bûcheron,
+    # 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur) avec toutes ses quêtes du jour dans le lore.
+    # Le matériau et placeholder_config viennent de daily_job_N, les textes d'ici.
+    # Variables : %job_type_name%, %done%/%total% (quêtes finies du métier), %number% (n° de la quête), %job_name%,
+    # %obj_display_name%, %obj_progress%, %obj_total%, %job_exp_reward%, %job_points_reward%, %tier_multiplier%,
+    # %tier_level%, %click% (clic qui change la quête), %changes_left% (changements restants dans le métier).
+    daily_quests:
+      name: "&6&l%job_type_name% &8(&e%done%&7/&e%total% &7quêtes&8)"
+      name_all_done: "&a&l✔ %job_type_name% &8(&a%done%&7/&a%total% &7quêtes&8)"
+      header:
+        - ""
+        - "&8&l« &7Quêtes du jour &8&l»"
+        - ""
+      quest_title: "&f%number%. &e%job_name%"
+      quest_title_done: "&a✔ %job_name% &8(terminée)"
+      objective_line: "&8  • &7%obj_display_name%: %obj_progress%&7/&f%obj_total%"
+      reward_line: "&8  » &e+%job_exp_reward% XP &8· &6+%job_points_reward% JobsPoints"
+      tier_line: "&8  » &7Palier &e×%tier_multiplier% &7dès le niveau &e%tier_level%"
+      change_hint: "&8  » &7%click% &8: &7changer cette quête"
+      # Clic de la quête 1, 2 et 3 (le plugin lit : clic gauche, clic droit, Shift + clic).
+      clicks:
+        - "Clic gauche"
+        - "Clic droit"
+        - "Shift + clic"
+      footer_changes_left:
+        - "&7Changement possible aujourd'hui : &e%changes_left%"
+        - "&8(seulement une quête pas commencée)"
+      footer_no_change_left:
+        - "&7Changement du jour déjà fait"
+        - "&7dans ce métier."
     items:
       filler_black_glass:
         type: "FILLER"
@@ -23,12 +53,14 @@ menus:
         name: "&e&lInformations" # Style référence
         lore:
           - ''
-          - "&fTous les métiers sont débloqués de base,"
-          - "&fil vous suffit de compléter les jobs des"
-          - "&fmétiers pour obtenir de l'exp et des points de jobs"
+          - "&fChaque jour, chaque métier vous donne"
+          - "&f3 quêtes. Chacune rapporte de l'XP"
+          - "&fde métier et des JobsPoints."
+          - "&fUn bloc posé à la main ne compte pas"
+          - "&fquand vous le recassez."
           - ""
-          - "&8&l« &7Prochaine actualisation des jobs et"
-          - "&7de la boutique dans: &6%time_until_reset% &8&l»" # Or pour le temps
+          - "&8&l« &7Nouvelles quêtes dans:"
+          - "&6%time_until_reset% &8&l»" # Or pour le temps
           - ''
           - "&7&l« &f&lStatistiques &8&l»" # Style référence
           - "&8• &7Vos points: &e%shjobs_player_points%" # Style référence
@@ -51,8 +83,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -84,8 +116,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -117,8 +149,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -150,8 +182,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -183,8 +215,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -217,8 +249,8 @@ menus:
         objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
         rewards_lore:
           - "&fRécompenses &8&l»" # Jaune pour l'en-tête
-          - "&8• &e%job_exp_reward% XP &7pour &6%job_type_name%"
-          - "&8• &e%job_points_reward% &6Points de Métier" # &b pour Points est ok, ou &e
+          - "&8 • &e+%job_exp_reward% XP de métier"
+          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
         completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
         completed_glowing: true
         completed_lore_add:
@@ -423,138 +455,146 @@ menus:
           actions:
             click:
               - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"
-              - "[command] dm open island_more"
+              - "[command] guide retour dm open island_more"
 
 
-  # --- Menu de la Boutique des Métiers ---
+  # --- Boutique des Métiers : choix du métier ---
+  # Un item JOB_SHOP_<MÉTIER> par métier ouvre la page de ses articles (shop_job_menu). Sans « material », l'icône
+  # du métier. Variables : %job_type_name%, %job_level%, %articles% (articles du métier), %unlocked% (articles que le
+  # niveau du joueur permet), %next_level% (niveau du prochain article). lore_next s'ajoute s'il reste un article à
+  # débloquer, lore_all_unlocked sinon. Partout : %player_points%, %time_until_reset%, %purchases_today%,
+  # %max_purchases%, %sales_today%, %max_sales% (config.yml : general.max_purchases_per_day / max_sales_per_day).
+  # Un menu avec des SHOP_ITEM_1 à 6 à la place montre la rotation des 6 articles du jour, comme avant.
   shop_menu:
     title: "&8&lMétiers &8| Boutique"
     size: 45
     items:
       filler_black_glass:
-        type: "STATIC" # J'ai changé en STATIC car FILLER n'est pas standard dans tous les plugins GUI
+        type: "STATIC"
         material: "BLACK_STAINED_GLASS_PANE"
         name: "&r"
-        slots: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,22,26,27,28,29,30,31,32,33,34,35,36,37,38,39,41,42,43,44]
+        slots: [0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,22,26,27,28,29,30,31,32,33,34,35,36,37,38,39,41,42,43,44]
 
       info_item_shop:
         type: "INFO_ITEM"
         slot: 4
         material: "NETHER_STAR"
-        name: "&e&lInformations Boutique" # Style référence
+        name: "&e&lInformations Boutique"
         lore:
           - ''
-          - "&eStatistiques:"
           - "&e&l» &7Vos points: &e%player_points%"
+          - "&e&l» &7Achats aujourd'hui: &e%purchases_today%&7/&e%max_purchases%"
+          - "&e&l» &7Reventes aujourd'hui: &e%sales_today%&7/&e%max_sales%"
           - ''
-          - "&8&l« &7La boutique se réinitialise dans:"
+          - "&8&l« &7Chaque métier a ses articles."
+          - "&7Votre niveau dans le métier les débloque. &8&l»"
+          - ''
+          - "&8&l« &7Achats et reventes remis à zéro dans:"
           - "&6%time_until_reset% &8&l»"
-          - ''
-          - "&8&l« &7Utilisez vos points pour acheter"
-          - "&7des articles exclusifs ! &8&l»"
         glowing: true
 
-      # Pour les shop_article_X, le nom et le lore de l'article lui-même
-      # viendront de la configuration de l'article (pas d'ici).
-      # Ce qui est stylisé ici, c'est le LORE ADDITIONNEL en cas de non-achat
-      # et le PLACEHOLDER si l'article n'existe pas.
-      shop_article_1:
-        type: "SHOP_ITEM_1"
+      job_shop_bucheron:
+        type: "JOB_SHOP_BUCHERON"
         slot: 19
-        # unpurchasable_material: "RED_STAINED_GLASS_PANE"
-        # change_material_if_unpurchasable: false
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines: # Lore si l'item est visible mais non achetable
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»" # Le statut d'erreur, en rouge
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible" # Style erreur
-        placeholder_lore: # Lore si le slot est vide / item non défini
+        name: "&6&lBûcheron"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
-
-      shop_article_2: # Appliquer le même style de placeholder/unpurchasable que shop_article_1
-        type: "SHOP_ITEM_2"
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+      job_shop_mineur:
+        type: "JOB_SHOP_MINEUR"
         slot: 20
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines:
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»"
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible"
-        placeholder_lore:
+        name: "&7&lMineur"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
-
-      shop_article_3: # Appliquer le même style
-        type: "SHOP_ITEM_3"
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+      job_shop_agriculteur:
+        type: "JOB_SHOP_AGRICULTEUR"
         slot: 21
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines:
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»"
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible"
-        placeholder_lore:
+        name: "&e&lAgriculteur"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
-
-      shop_article_4: # Appliquer le même style
-        type: "SHOP_ITEM_4"
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+      job_shop_chasseur:
+        type: "JOB_SHOP_CHASSEUR"
         slot: 23
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines:
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»"
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible"
-        placeholder_lore:
+        name: "&c&lChasseur"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
-
-      shop_article_5: # Appliquer le même style
-        type: "SHOP_ITEM_5"
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+      job_shop_artisan:
+        type: "JOB_SHOP_ARTISAN"
         slot: 24
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines:
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»"
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible"
-        placeholder_lore:
+        name: "&b&lArtisan"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
-
-      shop_article_6: # Appliquer le même style
-        type: "SHOP_ITEM_6"
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+      job_shop_pecheur:
+        type: "JOB_SHOP_PECHEUR"
         slot: 25
-        add_unpurchasable_lore: true
-        unpurchasable_lore_lines:
-          - ""
-          - "&8&l« &c%purchase_status_text% &8&l»"
-        placeholder_material: "STRUCTURE_VOID"
-        placeholder_name: "&c&lArticle Indisponible"
-        placeholder_lore:
+        name: "&9&lPêcheur"
+        lore:
           - ''
-          - "&8&l« &7Cet emplacement de la boutique"
-          - "&7est actuellement vide. &8&l»"
+          - "&7Votre niveau : &e%job_level%"
+          - "&7Articles débloqués : &e%unlocked%&7/&e%articles%"
+        lore_next:
+          - "&7Prochain article au niveau &e%next_level%"
           - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
+        lore_all_unlocked:
+          - "&aTous les articles sont débloqués."
+          - ''
+          - "&7&o(( &e&oCliquez pour voir les articles &7&o))"
 
       back_button:
         type: "STATIC"
         slot: 40
         material: "PAPER"
-        name: "&c⤾ Retour &7(Clic)" # Style référence
+        name: "&c⤾ Retour &7(Clic)"
         lore:
           - ''
           - "&8&l« &7Revenir au menu principal"
@@ -564,4 +604,50 @@ menus:
         actions:
           click:
             - "[openmenu] main_jobs_menu"
+            - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"
+
+  # --- Boutique des Métiers : articles d'un métier ---
+  # Tous les articles du métier (required_job_type), triés par niveau demandé puis par prix, dans article_slots.
+  # Un article pas encore débloqué reste visible avec le niveau qu'il demande. Clic gauche = acheter (Shift = plusieurs),
+  # clic droit = revendre (Shift = tout). Le titre reçoit %job_type_name% (sans couleur).
+  shop_job_menu:
+    title: "&8&lBoutique &8| %job_type_name%"
+    size: 54
+    article_slots: [19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43]
+    items:
+      filler_black_glass:
+        type: "STATIC"
+        material: "BLACK_STAINED_GLASS_PANE"
+        name: "&r"
+        slots: [0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,50,51,52,53]
+
+      info_item_shop:
+        type: "INFO_ITEM"
+        slot: 4
+        material: "NETHER_STAR"
+        name: "&e&lBoutique %job_type_name%"
+        lore:
+          - ''
+          - "&e&l» &7Votre niveau: &e%job_level%"
+          - "&e&l» &7Vos points: &e%player_points%"
+          - "&e&l» &7Achats aujourd'hui: &e%purchases_today%&7/&e%max_purchases%"
+          - "&e&l» &7Reventes aujourd'hui: &e%sales_today%&7/&e%max_sales%"
+          - ''
+          - "&8&l« &7Remis à zéro dans: &6%time_until_reset% &8&l»"
+        glowing: true
+
+      back_button:
+        type: "STATIC"
+        slot: 49
+        material: "PAPER"
+        name: "&c⤾ Retour &7(Clic)"
+        lore:
+          - ''
+          - "&8&l« &7Revenir au choix"
+          - "&7du métier. &8&l»"
+          - ''
+          - "&7&o(( &c&oCliquez pour retourner &7&o))"
+        actions:
+          click:
+            - "[openmenu] shop_menu"
             - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"

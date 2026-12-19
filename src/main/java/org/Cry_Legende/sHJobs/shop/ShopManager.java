@@ -158,6 +158,16 @@ public class ShopManager {
             return;
         }
 
+        // Plafond du jour, tous articles (general.max_purchases_per_day)
+        int dayLeft = dayLeft(player, DailyLimits.Kind.BOUGHT, "general.max_purchases_per_day");
+        if (dayLeft <= 0) {
+            plugin.getMessages().sendPlayerMessage(player, "shop.daily_purchase_cap_reached",
+                "%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_purchases_per_day")));
+            refuse(player);
+            return;
+        }
+        purchasesLeft = Math.min(purchasesLeft, dayLeft);
+
         // Limite de sécurité pour éviter des boucles de commandes trop volumineuses
         int maxRequested = Math.min(Math.min(requestedQuantity, plugin.getConfigManager().getShiftPurchaseQuantity()), purchasesLeft);
         long unitCost = item.getCost();
@@ -230,9 +240,7 @@ public class ShopManager {
         plugin.getConfigManager().playSound(player, "shop_purchase_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
         // Rafraîchir le menu pour mettre à jour l'affichage
-        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
-            plugin.getMenuManager().openShopMenu(player);
-        }
+        plugin.getMenuManager().refreshShopMenu(player);
     }
 
     /**
@@ -274,6 +282,10 @@ public class ShopManager {
             sendSellLimitReached(player, shopItemEntry);
             return;
         }
+        if (dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day") <= 0) {
+            sendDailySaleCapReached(player);
+            return;
+        }
 
         if (countMatching(player, itemToSell) >= amountToSell) {
             removeMatching(player, itemToSell, amountToSell);
@@ -299,9 +311,7 @@ public class ShopManager {
         }
 
         // Rafraîchir le menu pour mettre à jour le solde de points
-        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
-            plugin.getMenuManager().openShopMenu(player);
-        }
+        plugin.getMenuManager().refreshShopMenu(player);
     }
 
     /**
@@ -333,6 +343,12 @@ public class ShopManager {
             sendSellLimitReached(player, shopItemEntry);
             return;
         }
+        int daySalesLeft = dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day");
+        if (daySalesLeft <= 0) {
+            sendDailySaleCapReached(player);
+            return;
+        }
+        salesLeft = Math.min(salesLeft, daySalesLeft);
 
         int sales = countMatching(player, itemToSell) / unitAmount;
         if (sales <= 0) {
@@ -364,9 +380,25 @@ public class ShopManager {
 
         plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
 
-        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
-            plugin.getMenuManager().openShopMenu(player);
+        plugin.getMenuManager().refreshShopMenu(player);
+    }
+
+    /**
+     * Achats ou reventes encore permis aujourd'hui tous articles confondus (clé general.max_*_per_day, 0 ou absente =
+     * sans plafond : {@link Integer#MAX_VALUE}).
+     */
+    private int dayLeft(Player player, DailyLimits.Kind kind, String key) {
+        int max = plugin.getConfigManager().getRawConfig().getInt(key, 0);
+        if (max <= 0) {
+            return Integer.MAX_VALUE;
         }
+        return Math.max(0, max - plugin.getDailyLimits().totalUsed(player.getUniqueId(), kind));
+    }
+
+    private void sendDailySaleCapReached(Player player) {
+        plugin.getMessages().sendPlayerMessage(player, "shop.daily_sale_cap_reached",
+            "%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_sales_per_day")));
+        refuse(player);
     }
 
     /** Achat ou revente refusé : le son de refus de la config. */

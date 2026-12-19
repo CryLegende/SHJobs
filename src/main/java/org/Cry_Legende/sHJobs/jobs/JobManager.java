@@ -33,6 +33,11 @@ public class JobManager {
     private volatile List<double[]> levelTiers = List.of();
     // general.level_tiers_ignored_jobs : métiers dont les quêtes ne suivent jamais les paliers
     private volatile Set<JobType> tierIgnoredJobs = Set.of();
+    // general.per_player_draw : chaque joueur tire ses propres quêtes, general.quests_per_job par métier, et peut en
+    // changer general.quest_changes_per_job par métier et par jour tant qu'elles ne sont pas commencées
+    private volatile boolean perPlayerDraw = false;
+    private volatile int questsPerJob = 1;
+    private volatile int questChangesPerJob = 0;
 
     public JobManager(SHJobs plugin) {
         this.plugin = plugin;
@@ -106,6 +111,12 @@ public class JobManager {
             }
         }
         tierIgnoredJobs = Set.copyOf(ignored);
+        perPlayerDraw = general != null && general.getBoolean("per_player_draw", false);
+        questsPerJob = general == null ? 1 : Math.max(1, Math.min(MAX_QUESTS_PER_JOB, general.getInt("quests_per_job", 1)));
+        questChangesPerJob = general == null ? 0 : Math.max(0, general.getInt("quest_changes_per_job", 0));
+        if (perPlayerDraw && !oneJobPerType) {
+            plugin.getLogger().warning("general.per_player_draw needs one_job_per_type: true; quests are drawn per job anyway.");
+        }
         boolean placedCount = general != null && general.getBoolean("placed_blocks_count", false);
         placedBlocks.refresh(jobTemplates.values(), !placedCount);
     }
@@ -132,7 +143,9 @@ public class JobManager {
             .anyMatch(template -> template.getObjectives().stream().anyMatch(obj -> obj.getAction() == JobAction.WALK));
         checkRequirements();
         loadGeneralRules();
-        plugin.getLogger().info("Loaded " + jobTemplates.size() + " job templates (" + (oneJobPerType ? "one per job type" : "random")
+        plugin.getLogger().info("Loaded " + jobTemplates.size() + " job templates (" + (perPlayerDraw
+            ? questsPerJob + " per job drawn per player, " + questChangesPerJob + " change(s) per job a day"
+            : oneJobPerType ? "one per job type" : "random")
             + ", " + levelTiers.size() + " level tier(s)" + (tierIgnoredJobs.isEmpty() ? "" : " except " + tierIgnoredJobs)
             + ", " + placedBlocks.trackedCount() + " block type(s) ignored when player-placed).");
     }
@@ -323,6 +336,12 @@ public class JobManager {
     public void assignDailyJobsToPlayer(PlayerData playerData) {
         synchronized (playerData) {
             playerData.clearDailyJobs();
+            if (perPlayerDraw) {
+                for (JobType type : JobType.values()) {
+                    fillJob(playerData, type);
+                }
+                return;
+            }
             for (String templateId : currentDailyJobTemplateIds) {
                 if (templateId == null) continue;
                 getJobTemplate(templateId).ifPresent(template -> {
@@ -336,6 +355,189 @@ public class JobManager {
     private DailyJob newDailyJob(PlayerData playerData, JobTemplate template) {
         double scale = tierMultiplier(template.getJobType(), playerData.getLevel(template.getJobType()));
         return new DailyJob(template, scale, rotationDay);
+    }
+
+    /** Au plus autant de quêtes par métier et par jour (general.quests_per_job). */
+    public static final int MAX_QUESTS_PER_JOB = 5;
+
+    public boolean isPerPlayerDraw() {
+        return perPlayerDraw;
+    }
+
+    /** Quêtes par métier et par jour : general.quests_per_job en tirage par joueur, une sinon. */
+    public int getQuestsPerJob() {
+        return perPlayerDraw ? questsPerJob : 1;
+    }
+
+    /** Changements de quête gratuits par métier et par jour (tirage par joueur seulement). */
+    public int getQuestChangesPerJob() {
+        return perPlayerDraw ? questChangesPerJob : 0;
+    }
+
+    /** Quêtes du jour du joueur dans un métier, dans leur ordre (tirage par joueur). */
+    public List<DailyJob> jobQuests(PlayerData playerData, JobType type) {
+        List<DailyJob> quests = new ArrayList<>(questsPerJob);
+        for (DailyJob job : playerData.getActiveDailyJobs().values()) {
+            if (job.getTemplate().getJobType() == type) {
+                quests.add(job);
+            }
+        }
+        quests.sort(Comparator.comparingInt(DailyJob::getOrder).thenComparing(job -> job.getTemplate().getId()));
+        return quests;
+    }
+
+    /**
+     * Quêtes du joueur dans une case du menu et des placeholders (0-5) : en tirage par joueur, celles du métier de la
+     * case (ordre de JobType) ; sinon la quête de la rotation de cette case, ou rien.
+     */
+    public List<DailyJob> questsForSlot(PlayerData playerData, int slotIndex) {
+        if (perPlayerDraw) {
+            JobType[] types = JobType.values();
+            return slotIndex >= 0 && slotIndex < types.length ? jobQuests(playerData, types[slotIndex]) : List.of();
+        }
+        return dailyJobForSlot(playerData, slotIndex).map(List::of).orElse(List.of());
+    }
+
+    /**
+     * Complète les quêtes d'un métier jusqu'à general.quests_per_job (tirage par joueur), sans toucher à celles qu'il
+     * a déjà. Appelé sous le verrou du joueur.
+     */
+    private void fillJob(PlayerData playerData, JobType type) {
+        List<DailyJob> held = jobQuests(playerData, type);
+        Set<Integer> orders = new HashSet<>();
+        held.forEach(job -> orders.add(job.getOrder()));
+        int missing = questsPerJob - held.size();
+        for (int order = 0; missing > 0 && order < MAX_QUESTS_PER_JOB * 2; order++) {
+            if (orders.contains(order)) continue;
+            DailyJob drawn = drawQuest(playerData, type, Set.of());
+            if (drawn == null) {
+                return; // plus aucune quête possible dans ce métier pour ce joueur (versions débutant épuisées…)
+            }
+            playerData.addOrUpdateDailyJob(drawn.placed(order, drawn.getDrawnId(), false));
+            missing--;
+        }
+    }
+
+    /**
+     * Tire une quête du métier pour ce joueur, différente de toutes celles qu'il a déjà (quêtes tirées et quêtes
+     * reçues à leur place) et de {@code excluded}, puis la remplace par la première de sa chaîne qu'il peut faire.
+     * Une quête dont toute la chaîne est déjà prise est écartée et le tirage recommence. Null si plus rien ne reste.
+     */
+    private DailyJob drawQuest(PlayerData playerData, JobType type, Set<String> excluded) {
+        Set<String> taken = new HashSet<>(excluded);
+        for (DailyJob job : playerData.getActiveDailyJobs().values()) {
+            taken.add(job.getTemplate().getId());
+            taken.add(job.getDrawnId());
+        }
+        Set<String> tried = new HashSet<>(taken);
+        while (true) {
+            JobTemplate pick = selectWeightedRandom(templatesOf(type, tried));
+            if (pick == null) {
+                return null;
+            }
+            tried.add(pick.getId());
+            JobTemplate given = resolveFor(playerData, pick, taken);
+            if (given != null) {
+                return newDailyJob(playerData, given).placed(0, pick.getId(), false);
+            }
+        }
+    }
+
+    /**
+     * Quête que reçoit le joueur pour une quête tirée (tirage par joueur) : la première de la chaîne qui n'est pas
+     * déjà prise et dont il remplit la condition, la dernière de la chaîne n'en demandant aucune. Null si toutes les
+     * quêtes possibles de la chaîne sont déjà prises.
+     */
+    private JobTemplate resolveFor(PlayerData playerData, JobTemplate drawn, Set<String> taken) {
+        List<JobTemplate> chain = chainOf(drawn, false);
+        OfflinePlayer player = null;
+        for (int i = 0; i < chain.size(); i++) {
+            JobTemplate candidate = chain.get(i);
+            if (taken.contains(candidate.getId())) continue;
+            boolean last = i == chain.size() - 1;
+            if (last || candidate.getRequirement().isEmpty()) {
+                return candidate;
+            }
+            if (player == null) {
+                player = Bukkit.getOfflinePlayer(playerData.getPlayerUUID());
+            }
+            if (candidate.getRequirement().get().isMetBy(player, playerData)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** Ce que donne un changement de quête demandé par le joueur. */
+    public enum ChangeResult {
+        CHANGED, DISABLED, NO_QUEST, STARTED, NO_CHANGE_LEFT, NOTHING_ELSE
+    }
+
+    /** Résultat d'un changement : la quête rendue et celle reçue (null si refusé). */
+    public record Change(ChangeResult result, DailyJob before, DailyJob after) {
+    }
+
+    /**
+     * Change la quête n° {@code position} (0 = la première affichée) du métier, si elle n'est pas commencée et qu'il
+     * reste un changement au joueur dans ce métier aujourd'hui. La nouvelle quête prend sa place. Thread principal.
+     */
+    public Change changeQuest(PlayerData playerData, JobType type, int position) {
+        synchronized (playerData) {
+            int allowed = getQuestChangesPerJob();
+            if (allowed <= 0) {
+                return new Change(ChangeResult.DISABLED, null, null);
+            }
+            List<DailyJob> quests = jobQuests(playerData, type);
+            if (position < 0 || position >= quests.size()) {
+                return new Change(ChangeResult.NO_QUEST, null, null);
+            }
+            DailyJob current = quests.get(position);
+            if (!current.isUntouched()) {
+                return new Change(ChangeResult.STARTED, current, null);
+            }
+            if (changesUsed(quests) >= allowed) {
+                return new Change(ChangeResult.NO_CHANGE_LEFT, current, null);
+            }
+            DailyJob fresh = drawQuest(playerData, type, Set.of(current.getTemplate().getId(), current.getDrawnId()));
+            if (fresh == null) {
+                return new Change(ChangeResult.NOTHING_ELSE, current, null);
+            }
+            playerData.removeDailyJob(current.getTemplate().getId());
+            playerData.addOrUpdateDailyJob(fresh.placed(current.getOrder(), fresh.getDrawnId(), true));
+            plugin.getLogger().info("Daily job of " + playerData.getPlayerUUID() + " changed by the player: "
+                + current.getTemplate().getId() + " -> " + fresh.getTemplate().getId() + ".");
+            return new Change(ChangeResult.CHANGED, current, fresh);
+        }
+    }
+
+    /** Changements déjà faits aujourd'hui dans un métier (quêtes reçues par un changement). */
+    public static int changesUsed(List<DailyJob> quests) {
+        int used = 0;
+        for (DailyJob job : quests) {
+            if (job.isChanged()) used++;
+        }
+        return used;
+    }
+
+    /**
+     * Quête qui représente un métier dans %shjobs_player_job_daily_<case>_*% (tirage par joueur) : la plus avancée
+     * des quêtes pas finies, sinon la première (toutes finies : « Terminé »).
+     */
+    public Optional<DailyJob> representative(List<DailyJob> quests) {
+        if (quests.isEmpty()) {
+            return Optional.empty();
+        }
+        DailyJob best = null;
+        double bestFraction = -1;
+        for (DailyJob job : quests) {
+            if (job.isCompleted()) continue;
+            double fraction = job.progressFraction();
+            if (fraction > bestFraction) {
+                best = job;
+                bestFraction = fraction;
+            }
+        }
+        return Optional.of(best != null ? best : quests.get(0));
     }
 
     /** Au plus autant de quêtes dans une chaîne de remplacement (quête, remplacement, remplacement du remplacement…). */
@@ -365,6 +567,11 @@ public class JobManager {
      * introuvable, déjà vu (boucle) ou faisant partie de la rotation du jour (le joueur l'a dans une autre case).
      */
     private List<JobTemplate> chainOf(JobTemplate rotationTemplate) {
+        return chainOf(rotationTemplate, true);
+    }
+
+    /** {@code skipRotation} : la chaîne s'arrête aussi sur une quête de la rotation du jour (rotation commune). */
+    private List<JobTemplate> chainOf(JobTemplate rotationTemplate, boolean skipRotation) {
         if (rotationTemplate == null) {
             return List.of();
         }
@@ -376,7 +583,7 @@ public class JobManager {
         while (chain.size() < MAX_CHAIN && current.getRequirement().isPresent()) {
             String fallbackId = current.getRequirement().get().getFallbackId();
             JobTemplate fallback = jobTemplates.get(fallbackId);
-            if (fallback == null || !seen.add(fallbackId) || currentDailyJobTemplateIds.contains(fallbackId)) {
+            if (fallback == null || !seen.add(fallbackId) || (skipRotation && currentDailyJobTemplateIds.contains(fallbackId))) {
                 break;
             }
             chain.add(fallback);
@@ -390,6 +597,9 @@ public class JobManager {
      * qu'il a reçue à sa place. C'est par là que passent le menu, les placeholders et le bonus des 6 quêtes.
      */
     public Optional<DailyJob> dailyJobForSlot(PlayerData playerData, int slotIndex) {
+        if (perPlayerDraw) {
+            return representative(questsForSlot(playerData, slotIndex));
+        }
         if (slotIndex < 0 || slotIndex >= currentDailyJobTemplateIds.size()) {
             return Optional.empty();
         }
@@ -423,6 +633,10 @@ public class JobManager {
                 return false;
             }
         }
+        if (perPlayerDraw) {
+            // Quêtes du jour : le joueur les garde ; celles qui manquent sont tirées par reviewRequirements
+            return !held.isEmpty() || jobTemplates.isEmpty();
+        }
         Set<String> accepted = new HashSet<>();
         int slots = 0;
         for (int i = 0; i < currentDailyJobTemplateIds.size(); i++) {
@@ -450,6 +664,10 @@ public class JobManager {
     }
 
     private void reviewRequirementsLocked(PlayerData playerData) {
+        if (perPlayerDraw) {
+            reviewPerPlayer(playerData);
+            return;
+        }
         for (int i = 0; i < currentDailyJobTemplateIds.size(); i++) {
             String templateId = currentDailyJobTemplateIds.get(i);
             JobTemplate rotation = templateId != null ? jobTemplates.get(templateId) : null;
@@ -463,6 +681,41 @@ public class JobManager {
                 plugin.getLogger().info("Daily job slot " + (i + 1) + " of " + playerData.getPlayerUUID() + ": "
                     + current.get().getTemplate().getId() + " -> " + wanted.getId() + ".");
             }
+        }
+    }
+
+    /**
+     * Tirage par joueur : une quête pas commencée suit les conditions du moment (sa quête tirée est relue), une quête
+     * de trop (general.quests_per_job baissé) pas commencée est retirée, puis chaque métier est complété.
+     */
+    private void reviewPerPlayer(PlayerData playerData) {
+        for (JobType type : JobType.values()) {
+            List<DailyJob> quests = jobQuests(playerData, type);
+            for (int i = quests.size() - 1; i >= questsPerJob; i--) {
+                if (quests.get(i).isUntouched()) {
+                    playerData.removeDailyJob(quests.get(i).getTemplate().getId());
+                }
+            }
+            for (DailyJob current : jobQuests(playerData, type)) {
+                if (!current.isUntouched()) continue;
+                JobTemplate drawn = jobTemplates.get(current.getDrawnId());
+                if (drawn == null || chainOf(drawn, false).size() <= 1) continue;
+                Set<String> taken = new HashSet<>();
+                for (DailyJob other : playerData.getActiveDailyJobs().values()) {
+                    if (other != current) {
+                        taken.add(other.getTemplate().getId());
+                    }
+                }
+                JobTemplate wanted = resolveFor(playerData, drawn, taken);
+                if (wanted != null && !wanted.getId().equals(current.getTemplate().getId())) {
+                    playerData.removeDailyJob(current.getTemplate().getId());
+                    playerData.addOrUpdateDailyJob(newDailyJob(playerData, wanted)
+                        .placed(current.getOrder(), drawn.getId(), current.isChanged()));
+                    plugin.getLogger().info("Daily job of " + playerData.getPlayerUUID() + ": "
+                        + current.getTemplate().getId() + " -> " + wanted.getId() + ".");
+                }
+            }
+            fillJob(playerData, type);
         }
     }
 
@@ -482,7 +735,7 @@ public class JobManager {
     }
 
     private static boolean isUntouched(DailyJob job) {
-        return !job.isCompleted() && job.getObjectiveProgress().values().stream().allMatch(progress -> progress == null || progress <= 0);
+        return job.isUntouched();
     }
 
     /**
@@ -496,7 +749,8 @@ public class JobManager {
                 JobTemplate fresh = jobTemplates.getOrDefault(job.getTemplate().getId(), job.getTemplate());
                 double scale = tierIgnoredJobs.contains(fresh.getJobType()) ? 1.0 : job.getScale();
                 if (fresh != job.getTemplate() || scale != job.getScale()) {
-                    playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale, job.getDay()));
+                    playerData.addOrUpdateDailyJob(new DailyJob(fresh, job.getObjectiveProgress(), job.isCompleted(), scale, job.getDay())
+                        .placed(job.getOrder(), job.getDrawnId(), job.isChanged()));
                 }
             }
         }
@@ -614,7 +868,8 @@ public class JobManager {
             int slots = 0;
             int bonusPoints = plugin.getConfigManager().getRawConfig().getInt("general.all_daily_jobs_bonus_points", 0);
             if (bonusPoints > 0) {
-                slots = (int) currentDailyJobTemplateIds.stream().filter(Objects::nonNull).count();
+                slots = perPlayerDraw ? playerData.getActiveDailyJobs().size()
+                    : (int) currentDailyJobTemplateIds.stream().filter(Objects::nonNull).count();
                 if (slots > 0 && allDailyJobsCompleted(playerData)) {
                     playerData.addJobPoints(bonusPoints);
                     bonus = bonusPoints;
@@ -626,6 +881,10 @@ public class JobManager {
 
     /** Vrai si le joueur a fini la quête de chaque case de la rotation (la sienne ou son remplacement). */
     private boolean allDailyJobsCompleted(PlayerData playerData) {
+        if (perPlayerDraw) {
+            Collection<DailyJob> held = playerData.getActiveDailyJobs().values();
+            return !held.isEmpty() && held.stream().allMatch(DailyJob::isCompleted);
+        }
         List<String> slots = currentDailyJobTemplateIds;
         for (int i = 0; i < slots.size(); i++) {
             if (slots.get(i) == null) continue;
@@ -717,6 +976,13 @@ public class JobManager {
     public int[] dailyTally(PlayerData playerData) {
         int done = 0;
         int total = 0;
+        if (perPlayerDraw) {
+            for (DailyJob job : playerData.getActiveDailyJobs().values()) {
+                total++;
+                if (job.isCompleted()) done++;
+            }
+            return new int[]{done, total};
+        }
         List<String> slots = currentDailyJobTemplateIds;
         for (int i = 0; i < slots.size(); i++) {
             Optional<DailyJob> job = dailyJobForSlot(playerData, i);
@@ -737,6 +1003,10 @@ public class JobManager {
      * @return true si le changement a réussi.
      */
     public boolean changeDailyJob(int slotIndex, String newTemplateId) {
+        if (perPlayerDraw) {
+            plugin.getLogger().warning("Daily job slot change refused: quests are drawn per player (general.per_player_draw).");
+            return false;
+        }
         if (slotIndex < 0 || slotIndex >= 6) {
             plugin.getLogger().warning("Invalid slot index for changing daily job: " + slotIndex);
             return false;

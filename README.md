@@ -24,7 +24,11 @@ Utilisé sur : **Opale**.
 
 ## Quêtes du jour
 
-- Chaque jour, une quête par métier (case 1 Bûcheron, 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur), tirée selon `selection_weight` parmi les quêtes du métier (`general.one_job_per_type`).
+- Tirage par joueur (`general.per_player_draw: true`, défaut) : chaque joueur tire ses propres quêtes du jour, `general.quests_per_job` par métier (3 par défaut, 5 au plus), selon `selection_weight`, toutes différentes. Chaque quête tirée passe par sa chaîne de remplacement (`requirement`) ; une quête dont toute la chaîne est déjà prise est écartée et le tirage recommence. Un métier peut en avoir moins s'il ne reste plus de quête possible (ex. au niveau 1, le Mineur et le Chasseur n'ont que 2 versions débutant).
+- `/jobs` montre un item par métier (`daily_job_1` à `daily_job_6` de `menus.yml`, case = métier) avec toutes ses quêtes dans le lore : objectifs, gains, palier. Textes dans `main_jobs_menu.daily_quests`.
+- Changement (`general.quest_changes_per_job`, 1 par défaut) : depuis `/jobs`, clic gauche, clic droit ou Shift + clic sur l'item d'un métier change sa quête 1, 2 ou 3, si elle n'est pas commencée, une fois par métier et par jour. La nouvelle quête est tirée parmi celles que le joueur n'a pas.
+- Passage depuis la rotation commune ou hausse de `quests_per_job` : les quêtes du jour déjà données restent (progression comprise) et les métiers sont complétés à la connexion ou au `/shjobs reload`. Une baisse retire les quêtes de trop pas commencées.
+- Rotation commune (`general.per_player_draw: false`) : chaque jour, une quête par métier pour tout le serveur (case 1 Bûcheron, 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur), tirée selon `selection_weight` parmi les quêtes du métier (`general.one_job_per_type`).
 - Paliers (`general.level_tiers`) : à partir d'un niveau dans le métier, les objectifs et l'XP de la quête sont multipliés, les points ne changent pas. Le palier est fixé à l'attribution de la quête et affiché dans le menu (`daily_job_tier_lore` de `menus.yml`).
 - `general.level_tiers_ignored_jobs` : métiers dont les quêtes ne suivent jamais les paliers (par défaut la pêche, qu'on ne fait pas plus vite à un plus haut niveau). Une quête déjà attribuée de ces métiers revient à x1 au chargement du joueur ou au `/shjobs reload`.
 - Totaux modifiés dans `config.yml` : `/shjobs reload` les applique aux quêtes en cours des joueurs connectés, les autres les prennent à leur connexion. Une quête dont chaque objectif a déjà atteint son nouveau total se termine et paie tout de suite.
@@ -37,6 +41,12 @@ Utilisé sur : **Opale**.
 - Fin d'une quête : une seule ligne de titre (`jobs.job_completed`, « « SH » Métier Pêcheur • quête du jour Pêche Morue terminée (3/6 aujourd'hui) », compte des quêtes du jour terminées, tous métiers), puis les lignes de gain (`rewards.exp_gained`, `points_gained`, `level_up`). Une quête à plusieurs objectifs annonce chaque objectif atteint tant qu'il en reste à finir (`jobs.objective_completed`, `objective_completed_one_left`) ; le dernier ne dit rien de plus que la fin de quête.
 - Les actions d'un même joueur peuvent arriver sur plusieurs fils de région (DivineMC) : l'ajout à un objectif est atomique et une quête ne se termine (message et récompenses) qu'une fois.
 - Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident ; une pile WildStacker tuée d'un coup compte chacune de ses créatures), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
+
+## Boutique
+
+- Boutique par métier : `shop_menu` de `menus.yml` montre un item `JOB_SHOP_<MÉTIER>` par métier (niveau du joueur, articles débloqués, niveau du prochain article) ; un clic ouvre `shop_job_menu`, tous les articles du métier (`required_job_type`) triés par niveau demandé puis par prix, dans `article_slots`. Un article pas encore débloqué reste visible avec le niveau qu'il demande. Clic gauche : acheter (Shift : plusieurs), clic droit : revendre (Shift : tout).
+- Un `shop_menu` avec `SHOP_ITEM_1` à `SHOP_ITEM_6` montre à la place la rotation des 6 articles du jour, comme avant la 2.2.
+- Plafonds du jour, tous articles confondus : `general.max_purchases_per_day` (6) et `general.max_sales_per_day` (4), 0 = aucun, en plus des limites par article (`default_purchase_limit_per_day`, `default_sell_limit_per_day`, `purchase_limit_per_day`, `sell_limit_per_day`). Remis à zéro à la rotation, gardés dans `daily_limits.yml`.
 
 ## Objets de la boutique (`custom_items.yml`)
 
@@ -71,8 +81,8 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `exp <give\|remove\|set> <joueur> <métier> <montant>` | Gère l'XP de métier. | `shjobs.admin.exp.give`, `.remove`, `.set` |
 | `level set <joueur> <métier> <niveau>` | Définit le niveau de métier. | `shjobs.admin.level.set` |
 | `points <give\|remove\|set> <joueur> <montant>` | Gère les points de métier ; `give` annonce le gain au joueur connecté (`admin.points.give.received`). | `shjobs.admin.points.give`, `.remove`, `.set` |
-| `playerinfo <joueur>` (`info`) | Affiche les informations de métier d'un joueur. | `shjobs.admin.playerinfo` |
-| `job change <slot 1-6> [id_job]` | Change un job journalier. | `shjobs.admin.job.change` |
+| `playerinfo <joueur>` (`info`) | Affiche les niveaux, l'XP, les points et les quêtes du jour d'un joueur. | `shjobs.admin.playerinfo` |
+| `job change <slot 1-6> [id_job]` | Change un job journalier de la rotation commune (refusé en tirage par joueur : `resetdaily <joueur>`). | `shjobs.admin.job.change` |
 | `shopitem change <slot 1-6> [id_article]` | Change un article de la boutique du jour. | `shjobs.admin.shop.changeitem` |
 | `resetdaily [joueur]` | Sans joueur : force la rotation des jobs et de la boutique pour tous. Avec un joueur (pseudo ou UUID) : refait à neuf ses seules quêtes du jour et oublie ses achats du jour, tout de suite s'il est connecté, à sa connexion sinon. | `shjobs.admin.resetdaily` |
 | `resetlimits <joueur> [id_article]` | Remet à zéro les limites d'achat et de revente du jour d'un joueur, pour tous les articles ou pour un seul. | `shjobs.admin.resetlimits` |

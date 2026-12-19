@@ -272,8 +272,8 @@ public class AdminJobsCommand implements CommandExecutor {
             }
             // Boutique ouverte : les compteurs affichés sont ceux d'avant
             Player online = target.getPlayer();
-            if (online != null && online.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu) {
-                plugin.getMenuManager().openShopMenu(online);
+            if (online != null) {
+                plugin.getMenuManager().refreshShopMenu(online);
             }
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
     }
@@ -595,6 +595,20 @@ public class AdminJobsCommand implements CommandExecutor {
                     "%exp%", String.valueOf(playerData.getExperience(jobType)),
                     "%exp_progress%", progressExp);
             }
+            // Quêtes du jour du joueur, métier par métier (lues en mémoire ou en base)
+            for (int i = 0; i < JobType.values().length; i++) {
+                for (org.Cry_Legende.sHJobs.jobs.DailyJob quest : plugin.getJobManager().questsForSlot(playerData, i)) {
+                    String progress = quest.getTemplate().getObjectives().stream()
+                        .map(obj -> quest.getProgress(obj.getId()) + "/" + quest.getRequired(obj))
+                        .collect(Collectors.joining(" "));
+                    plugin.getMessages().sendMessage(sender, quest.isCompleted() ? "admin.playerinfo.quest_done" : "admin.playerinfo.quest_entry",
+                        "%job_type%", JobType.values()[i].getDisplayName(),
+                        "%id%", quest.getTemplate().getId(),
+                        "%name%", plugin.getConfigManager().plainText(quest.getTemplate().getDisplayName()),
+                        "%progress%", progress,
+                        "%changed%", quest.isChanged() ? plugin.getMessages().getMessage("admin.playerinfo.quest_changed_mark", false) : "");
+                }
+            }
             plugin.getMessages().sendMessage(sender, "admin.playerinfo.footer");
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
     }
@@ -627,6 +641,10 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
 
+        if (plugin.getJobManager().isPerPlayerDraw()) {
+            plugin.getMessages().sendMessage(sender, "admin.job_change.per_player", "%label%", label);
+            return;
+        }
         if (plugin.getJobManager().changeDailyJob(slot - 1, templateId)) {
             plugin.getMessages().sendMessage(sender, "admin.job_change.success",
                 "%slot%", String.valueOf(slot),

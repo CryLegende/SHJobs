@@ -95,6 +95,16 @@ public final class DailyLimits {
         return c == null ? 0 : c[kind.ordinal()];
     }
 
+    /** Unités achetées ou revendues aujourd'hui par le joueur, tous articles confondus. */
+    public int totalUsed(UUID player, Kind kind) {
+        roll();
+        int total = 0;
+        for (int[] c : counts.getOrDefault(player, Map.of()).values()) {
+            total += c[kind.ordinal()];
+        }
+        return total;
+    }
+
     /** Unités encore autorisées aujourd'hui ({@link Integer#MAX_VALUE} si l'article n'a pas de limite). */
     public int remaining(UUID player, ShopItem item, Kind kind) {
         int limit = limit(item, kind);

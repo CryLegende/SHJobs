@@ -206,7 +206,7 @@ public class PlayerCache {
             InventoryView openInv = player.getOpenInventory();
             if (openInv.getTopInventory().getHolder(false) instanceof CustomMenuHolder) {
                 if (openInv.getTopInventory().getHolder(false) instanceof ShopMenu) {
-                    plugin.getMenuManager().openShopMenu(player);
+                    plugin.getMenuManager().refreshShopMenu(player);
                 } else if (openInv.getTopInventory().getHolder(false) instanceof JobsMenu) {
                     plugin.getMenuManager().openJobsMenu(player);
                 }

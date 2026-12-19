@@ -2,6 +2,7 @@ package org.Cry_Legende.sHJobs.jobs;
 
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +27,11 @@ public class DailyJob {
     private final AtomicBoolean completed; // Si tous les objectifs sont atteints
     // Jour de la rotation pour laquelle la quête a été donnée (null : quête enregistrée avant que ce jour soit noté)
     private final LocalDate day;
+    // Tirage par joueur (general.per_player_draw) : place de la quête dans son métier (0 = première), quête tirée avant
+    // les remplacements de requirement (null = celle-ci) et vrai si elle vient d'un changement fait par le joueur
+    private volatile int order;
+    private volatile String drawnId;
+    private volatile boolean changed;
 
     /**
      * Résultat d'un ajout à un objectif : progression avant et après (bornée au total), total de l'objectif, et vrai
@@ -121,7 +127,50 @@ public class DailyJob {
 
     /** Copie détachée (progression et état du moment), pour l'écriture en base. */
     public DailyJob copy() {
-        return new DailyJob(template, objectiveProgress, completed.get(), scale, day);
+        return new DailyJob(template, objectiveProgress, completed.get(), scale, day).placed(order, drawnId, changed);
+    }
+
+    /**
+     * Place de la quête parmi celles de son métier, quête tirée d'origine et changement fait par le joueur (tirage par
+     * joueur). Rend cette même quête.
+     */
+    public DailyJob placed(int order, String drawnId, boolean changed) {
+        this.order = Math.max(0, order);
+        this.drawnId = drawnId == null || drawnId.equals(template.getId()) ? null : drawnId;
+        this.changed = changed;
+        return this;
+    }
+
+    /** Place de la quête parmi celles de son métier (0 = la première). */
+    public int getOrder() {
+        return order;
+    }
+
+    /** Identifiant de la quête tirée avant ses remplacements (requirement), celui de la quête si elle n'a pas été remplacée. */
+    public String getDrawnId() {
+        return drawnId != null ? drawnId : template.getId();
+    }
+
+    /** Vrai si la quête a été obtenue par un changement fait par le joueur. */
+    public boolean isChanged() {
+        return changed;
+    }
+
+    /** Avancée de la quête de 0 à 1 (moyenne de ses objectifs, chacun borné à son total). */
+    public double progressFraction() {
+        List<JobObjective> objectives = template.getObjectives();
+        if (objectives.isEmpty()) return completed.get() ? 1 : 0;
+        double sum = 0;
+        for (JobObjective objective : objectives) {
+            int required = getRequired(objective);
+            sum += required <= 0 ? 1 : Math.min(1.0, (double) getProgress(objective.getId()) / required);
+        }
+        return sum / objectives.size();
+    }
+
+    /** Vrai si aucun objectif n'a avancé et que la quête n'est pas finie. */
+    public boolean isUntouched() {
+        return !completed.get() && objectiveProgress.values().stream().allMatch(progress -> progress == null || progress <= 0);
     }
 
     /**

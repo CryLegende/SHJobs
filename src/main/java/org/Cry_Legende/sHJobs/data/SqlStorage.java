@@ -60,6 +60,10 @@ public final class SqlStorage implements StorageManager {
         Double scale;
         // Jour de la rotation de la quête, AAAA-MM-JJ (absent des lignes écrites avant la 1.7.1 : null)
         String day;
+        // Tirage par joueur (2.2) : place dans le métier, quête tirée d'origine, changement fait par le joueur
+        Integer order;
+        String drawn;
+        Boolean changed;
     }
 
     private static final Gson GSON = new Gson();
@@ -383,6 +387,9 @@ public final class SqlStorage implements StorageManager {
         row.completed = job.isCompleted();
         row.scale = job.getScale() == 1.0 ? null : job.getScale();
         row.day = job.getDay() != null ? job.getDay().toString() : null;
+        row.order = job.getOrder() == 0 ? null : job.getOrder();
+        row.drawn = job.getDrawnId().equals(job.getTemplate().getId()) ? null : job.getDrawnId();
+        row.changed = job.isChanged() ? Boolean.TRUE : null;
         return GSON.toJson(row);
     }
 
@@ -397,7 +404,8 @@ public final class SqlStorage implements StorageManager {
         if (row == null) {
             return null;
         }
-        return new DailyJob(template, row.objectiveProgress, row.completed, row.scale, parseDay(row.day));
+        return new DailyJob(template, row.objectiveProgress, row.completed, row.scale, parseDay(row.day))
+            .placed(row.order == null ? 0 : row.order, row.drawn, Boolean.TRUE.equals(row.changed));
     }
 
     /** Jour lu dans une ligne : null s'il est absent ou illisible (la quête est alors jugée sur son identifiant). */
