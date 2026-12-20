@@ -260,33 +260,35 @@ public class JobsMenu extends CustomMenuHolder {
         return itemBuilder.build();
     }
 
-    /** Textes de main_jobs_menu.daily_quests (tirage par joueur), avec le texte du jar si la clé manque. */
+    /** Textes de main_jobs_menu.quest_item (tirage par joueur), avec le texte du jar si la clé manque. */
     private String questText(String key, String fallback) {
         ConfigurationSection menuSection = plugin.getMenuConfig().getMenuConfiguration("main_jobs_menu");
-        String value = menuSection != null ? menuSection.getString("daily_quests." + key) : null;
+        String value = menuSection != null ? menuSection.getString("quest_item." + key) : null;
         return value != null ? value : fallback;
     }
 
     private List<String> questLines(String key, List<String> fallback) {
         ConfigurationSection menuSection = plugin.getMenuConfig().getMenuConfiguration("main_jobs_menu");
-        if (menuSection != null && menuSection.isList("daily_quests." + key)) {
-            return menuSection.getStringList("daily_quests." + key);
+        if (menuSection != null && menuSection.isList("quest_item." + key)) {
+            return menuSection.getStringList("quest_item." + key);
         }
         return fallback;
     }
 
-    /** Clic qui change la quête n° position du métier (0 clic gauche, 1 clic droit, 2 Shift + clic). */
-    static int positionOfClick(ClickType clickType) {
-        if (clickType.isShiftClick()) return 2;
-        if (clickType == ClickType.LEFT) return 0;
-        if (clickType == ClickType.RIGHT) return 1;
-        return -1;
+    private void addLine(List<String> lore, Player player, String line, Map<String, String> placeholders) {
+        lore.add(plugin.getMenuManager().applyPlaceholders(line, player, placeholders));
+    }
+
+    private void addLines(List<String> lore, Player player, List<String> lines, Map<String, String> placeholders) {
+        for (String line : lines) {
+            addLine(lore, player, line, placeholders);
+        }
     }
 
     /**
-     * Tirage par joueur : un seul item par métier, ses quêtes du jour dans le lore (objectifs, gains, palier), puis
-     * comment en changer une. Le matériau et les lignes du haut viennent de daily_job_N, les textes des quêtes de
-     * main_jobs_menu.daily_quests.
+     * Tirage par joueur : un item par métier. Quêtes l'une après l'autre : l'item montre la quête en cours (objectifs,
+     * gains, palier), puis l'état des quêtes du jour (terminée, en cours, verrouillée : le contenu des suivantes reste
+     * caché) et le changement du jour. Le matériau vient de daily_job_N, les textes de main_jobs_menu.quest_item.
      */
     private ItemStack createJobQuestsItem(Player player, PlayerData playerData, int jobIndex,
                                           ConfigurationSection itemConfig, Map<String, String> globalPlaceholders) {
@@ -299,6 +301,14 @@ public class JobsMenu extends CustomMenuHolder {
         if (quests.isEmpty()) {
             return createPlaceholderItem(player, itemConfig.getConfigurationSection("placeholder_config"), "menu.placeholder_job_empty", globalPlaceholders);
         }
+        int currentIndex = -1;
+        for (int i = 0; i < quests.size(); i++) {
+            if (!quests.get(i).isCompleted()) {
+                currentIndex = i;
+                break;
+            }
+        }
+        boolean allDone = currentIndex < 0;
         int done = (int) quests.stream().filter(DailyJob::isCompleted).count();
         Map<String, String> placeholders = new HashMap<>(globalPlaceholders);
         placeholders.put("%job_type_name%", type.getDisplayName());
@@ -307,67 +317,78 @@ public class JobsMenu extends CustomMenuHolder {
         placeholders.put("%job_name%", type.getDisplayName());
 
         ItemBuilder itemBuilder = new ItemBuilder(plugin.getMenuManager().buildItemFromConfig(itemConfig, player, placeholders));
-        boolean allDone = done == quests.size();
-        itemBuilder.setName(plugin.getMenuManager().applyPlaceholders(allDone
-            ? questText("name_all_done", "&a&l✔ %job_type_name% &8(&a%done%&7/&a%total%&8)")
-            : questText("name", "&6&l%job_type_name% &8(&e%done%&7/&e%total%&8)"), player, placeholders));
-
         List<String> lore = new ArrayList<>();
-        for (String line : questLines("header", List.of("", "&8&l« &7Quêtes du jour &8&l»", ""))) {
-            lore.add(plugin.getMenuManager().applyPlaceholders(line, player, placeholders));
+        addLines(lore, player, questLines("lore_top", List.of("", "&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»", "")), placeholders);
+
+        if (!allDone) {
+            DailyJob quest = quests.get(currentIndex);
+            JobTemplate template = quest.getTemplate();
+            placeholders.put("%number%", String.valueOf(currentIndex + 1));
+            placeholders.put("%job_name%", template.getDisplayName());
+            placeholders.put("%job_exp_reward%", String.valueOf(quest.getRewardExp()));
+            placeholders.put("%job_points_reward%", String.valueOf(template.getRewardJobPoints()));
+            placeholders.put("%tier_multiplier%", formatMultiplier(quest.getScale()));
+            placeholders.put("%tier_level%", String.valueOf(plugin.getJobManager().tierLevel(quest.getScale())));
+            itemBuilder.setName(plugin.getMenuManager().applyPlaceholders(
+                questText("name", "&6&l%job_name% &8(&e%number%&7/&e%total%&8)"), player, placeholders));
+
+            addLine(lore, player, questText("objectives_header", "&7&l« &f&lObjectifs &8&l»"), placeholders);
+            String objectiveLine = questText("objective_line", "&8&l ▪ &7%obj_display_name% &8&l» %obj_progress%&7/&f%obj_total%");
+            for (org.Cry_Legende.sHJobs.jobs.JobObjective obj : template.getObjectives()) {
+                int progress = quest.getProgress(obj.getId());
+                int total = quest.getRequired(obj);
+                Map<String, String> o = new HashMap<>(placeholders);
+                o.put("%obj_display_name%", obj.getObjectiveDisplayName());
+                o.put("%obj_progress%", plugin.getMessages().getRawMessage(progress >= total
+                    ? "jobs.objective_color_done" : "jobs.objective_color_in_progress") + progress);
+                o.put("%obj_total%", String.valueOf(total));
+                addLine(lore, player, objectiveLine, o);
+            }
+            addLine(lore, player, "", placeholders);
+            addLine(lore, player, questText("rewards_header", "&7&l« &a&lRécompenses &8&l»"), placeholders);
+            addLines(lore, player, questLines("reward_lines",
+                List.of("&8&l ▪ &e+%job_exp_reward% XP de métier", "&8&l ▪ &6+%job_points_reward% JobsPoints")), placeholders);
+            if (quest.getScale() != 1.0) {
+                addLine(lore, player, questText("tier_line", "&8&l ▪ &7Bonus de palier &e×%tier_multiplier% &8(niveau %tier_level% et plus)"), placeholders);
+            }
+            addLine(lore, player, "", placeholders);
+        } else {
+            itemBuilder.setName(plugin.getMenuManager().applyPlaceholders(
+                questText("name_all_done", "&a&l✔ %job_type_name% &2(Terminé)"), player, placeholders));
+        }
+
+        addLine(lore, player, questText("quests_header", "&7&l« &f&lQuêtes du jour &8&l»"), placeholders);
+        for (int i = 0; i < quests.size(); i++) {
+            Map<String, String> q = new HashMap<>(placeholders);
+            q.put("%number%", String.valueOf(i + 1));
+            String line;
+            if (quests.get(i).isCompleted()) {
+                line = questText("quest_done", "&8&l ▪ &7Quête %number% &8&l» &aTerminée &2✔");
+            } else if (i == currentIndex) {
+                q.put("%percent%", String.valueOf(percentOf(quests.get(i))));
+                line = questText("quest_current", "&8&l ▪ &7Quête %number% &8&l» &eEn cours &8(%percent% %)");
+            } else {
+                line = questText("quest_locked", "&8&l ▪ &7Quête %number% &8&l» &cVerrouillée &4✘");
+            }
+            addLine(lore, player, line, q);
         }
         int changesAllowed = plugin.getJobManager().getQuestChangesPerJob();
         int changesLeft = Math.max(0, changesAllowed - org.Cry_Legende.sHJobs.jobs.JobManager.changesUsed(quests));
-        List<String> clickNames = questLines("clicks", List.of("Clic gauche", "Clic droit", "Shift + clic"));
-        String objectiveLine = questText("objective_line", "&8  • &7%obj_display_name%: %obj_progress%&7/&f%obj_total%");
-        for (int i = 0; i < quests.size(); i++) {
-            DailyJob quest = quests.get(i);
-            JobTemplate template = quest.getTemplate();
-            Map<String, String> q = new HashMap<>(placeholders);
-            q.put("%number%", String.valueOf(i + 1));
-            q.put("%job_name%", template.getDisplayName());
-            q.put("%job_exp_reward%", String.valueOf(quest.getRewardExp()));
-            q.put("%job_points_reward%", String.valueOf(template.getRewardJobPoints()));
-            q.put("%tier_multiplier%", formatMultiplier(quest.getScale()));
-            q.put("%tier_level%", String.valueOf(plugin.getJobManager().tierLevel(quest.getScale())));
-            if (i > 0) {
-                lore.add(plugin.getMenuManager().applyPlaceholders("", player, q));
-            }
-            lore.add(plugin.getMenuManager().applyPlaceholders(quest.isCompleted()
-                ? questText("quest_title_done", "&a✔ &a%job_name% &8(terminée)")
-                : questText("quest_title", "&f%number%. &e%job_name%"), player, q));
-            if (!quest.isCompleted()) {
-                for (org.Cry_Legende.sHJobs.jobs.JobObjective obj : template.getObjectives()) {
-                    int progress = quest.getProgress(obj.getId());
-                    int total = quest.getRequired(obj);
-                    Map<String, String> o = new HashMap<>(q);
-                    o.put("%obj_display_name%", obj.getObjectiveDisplayName());
-                    o.put("%obj_progress%", plugin.getMessages().getRawMessage(progress >= total
-                        ? "jobs.objective_color_done" : "jobs.objective_color_in_progress") + progress);
-                    o.put("%obj_total%", String.valueOf(total));
-                    lore.add(plugin.getMenuManager().applyPlaceholders(objectiveLine, player, o));
-                }
-                lore.add(plugin.getMenuManager().applyPlaceholders(
-                    questText("reward_line", "&8  » &e+%job_exp_reward% XP &8· &6+%job_points_reward% JobsPoints"), player, q));
-                if (quest.getScale() != 1.0) {
-                    lore.add(plugin.getMenuManager().applyPlaceholders(
-                        questText("tier_line", "&8  » &7Palier &e×%tier_multiplier% &7dès le niveau &e%tier_level%"), player, q));
-                }
-                if (changesLeft > 0 && quest.isUntouched() && i < clickNames.size() && i < 3) {
-                    q.put("%click%", clickNames.get(i));
-                    lore.add(plugin.getMenuManager().applyPlaceholders(
-                        questText("change_hint", "&8  » &7%click% &8: &7en changer"), player, q));
-                }
-            }
-        }
         if (changesAllowed > 0 && !allDone) {
-            placeholders.put("%changes_left%", String.valueOf(changesLeft));
-            lore.add(plugin.getMenuManager().applyPlaceholders("", player, placeholders));
-            for (String line : changesLeft > 0
-                ? questLines("footer_changes_left", List.of("&7Une quête pas commencée peut être changée", "&7une fois par jour dans ce métier."))
-                : questLines("footer_no_change_left", List.of("&7Changement du jour déjà fait dans ce métier."))) {
-                lore.add(plugin.getMenuManager().applyPlaceholders(line, player, placeholders));
-            }
+            addLine(lore, player, changesLeft > 0
+                ? questText("change_available", "&8&l ▪ &7Changement du jour &8&l» &aDisponible &2✔")
+                : questText("change_used", "&8&l ▪ &7Changement du jour &8&l» &cUtilisé &4✘"), placeholders);
+        }
+        addLine(lore, player, "", placeholders);
+        if (allDone) {
+            addLines(lore, player, questLines("footer_all_done", List.of("&8&o(( Nouvelles quêtes demain. ))")), placeholders);
+        } else if (changesAllowed > 0 && changesLeft > 0) {
+            boolean started = !quests.get(currentIndex).isUntouched();
+            addLines(lore, player, started
+                ? questLines("footer_change_started", List.of("&7&o(( &e&oCliquez pour changer cette quête &7&o))", "&8&o(la progression faite sera perdue)"))
+                : questLines("footer_change", List.of("&7&o(( &e&oCliquez pour changer cette quête &7&o))")), placeholders);
+        } else {
+            addLines(lore, player, questLines("footer_no_change", List.of("&8&o(( Une quête changée par jour et par métier. ))")), placeholders);
         }
         itemBuilder.setLore(lore);
         if (allDone && itemConfig.getBoolean("completed_glowing", true)) {
@@ -376,39 +397,21 @@ public class JobsMenu extends CustomMenuHolder {
         return itemBuilder.build();
     }
 
-    /** Clic sur l'item d'un métier (tirage par joueur) : change la quête désignée par le clic. */
-    private void handleQuestChange(Player player, int jobIndex, ClickType clickType) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
+    /** Avancement d'une quête en % entier, arrondi en dessous ; 1 % dès le premier pas, 99 % tant qu'elle n'est pas finie. */
+    static int percentOf(DailyJob quest) {
+        double fraction = quest.progressFraction();
+        if (fraction <= 0) return 0;
+        if (quest.isCompleted()) return 100;
+        return Math.max(1, Math.min(99, (int) Math.floor(fraction * 100)));
+    }
+
+    /** Clic sur l'item d'un métier (tirage par joueur) : change sa quête en cours. */
+    private void handleQuestChange(Player player, int jobIndex) {
         JobType[] types = JobType.values();
-        int position = positionOfClick(clickType);
-        if (playerData == null || jobIndex < 0 || jobIndex >= types.length || position < 0) {
+        if (jobIndex < 0 || jobIndex >= types.length || plugin.getQuestChanges() == null) {
             return;
         }
-        org.Cry_Legende.sHJobs.jobs.JobManager.Change change = plugin.getJobManager().changeQuest(playerData, types[jobIndex], position);
-        String key = switch (change.result()) {
-            case CHANGED -> "jobs.quest_changed";
-            case STARTED -> "jobs.quest_change_started";
-            case NO_CHANGE_LEFT -> "jobs.quest_change_none_left";
-            case NOTHING_ELSE -> "jobs.quest_change_nothing_else";
-            case DISABLED, NO_QUEST -> null;
-        };
-        if (key == null) {
-            return;
-        }
-        if (change.result() == org.Cry_Legende.sHJobs.jobs.JobManager.ChangeResult.CHANGED) {
-            playerData.markDirty();
-            plugin.getPlayerCache().saveSoon(player.getUniqueId());
-            plugin.getMessages().sendPlayerMessage(player, key,
-                "%job_type%", plugin.getConfigManager().plainText(types[jobIndex].getDisplayName()),
-                "%old%", plugin.getConfigManager().plainText(change.before().getTemplate().getDisplayName()),
-                "%new%", plugin.getConfigManager().plainText(change.after().getTemplate().getDisplayName()));
-            plugin.getConfigManager().playSound(player, "quest_change_sound", "ITEM_BOOK_PAGE_TURN:0.8:1.0");
-            plugin.getMenuManager().openJobsMenu(player);
-        } else {
-            plugin.getMessages().sendPlayerMessage(player, key,
-                "%job_type%", plugin.getConfigManager().plainText(types[jobIndex].getDisplayName()));
-            plugin.getConfigManager().playSound(player, "shop_refused_sound", "ENTITY_VILLAGER_NO:0.6:1.0");
-        }
+        plugin.getQuestChanges().click(player, types[jobIndex]);
     }
 
     /** 1.5 -> « 1,5 », 2.0 -> « 2 ». */
@@ -482,7 +485,9 @@ public class JobsMenu extends CustomMenuHolder {
                 String itemType = itemCfg.getString("type", "STATIC").toUpperCase(java.util.Locale.ROOT);
                 if (itemType.startsWith("DAILY_JOB_") && plugin.getJobManager().isPerPlayerDraw()) {
                     try {
-                        handleQuestChange(player, Integer.parseInt(itemType.substring("DAILY_JOB_".length())) - 1, clickType);
+                        if (clickType.isLeftClick() || clickType.isRightClick()) {
+                            handleQuestChange(player, Integer.parseInt(itemType.substring("DAILY_JOB_".length())) - 1);
+                        }
                     } catch (NumberFormatException ignored) {
                         // type mal écrit : rien à faire
                     }

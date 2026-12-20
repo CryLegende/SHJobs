@@ -10,35 +10,43 @@ menus:
     daily_job_tier_lore:
       - "&8• &7Palier &e×%tier_multiplier% &7dès le niveau &e%tier_level%"
     # Tirage par joueur (config.yml : general.per_player_draw) : chaque daily_job_N montre le métier N (1 Bûcheron,
-    # 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur) avec toutes ses quêtes du jour dans le lore.
+    # 2 Mineur, 3 Agriculteur, 4 Chasseur, 5 Artisan, 6 Pêcheur). Quêtes l'une après l'autre
+    # (general.sequential_quests) : l'item montre la quête en cours, les suivantes restent verrouillées et cachées.
+    # Clic sur l'item = changer la quête en cours (general.quest_changes_per_job par jour et par métier).
     # Le matériau et placeholder_config viennent de daily_job_N, les textes d'ici.
-    # Variables : %job_type_name%, %done%/%total% (quêtes finies du métier), %number% (n° de la quête), %job_name%,
-    # %obj_display_name%, %obj_progress%, %obj_total%, %job_exp_reward%, %job_points_reward%, %tier_multiplier%,
-    # %tier_level%, %click% (clic qui change la quête), %changes_left% (changements restants dans le métier).
-    daily_quests:
-      name: "&6&l%job_type_name% &8(&e%done%&7/&e%total% &7quêtes&8)"
-      name_all_done: "&a&l✔ %job_type_name% &8(&a%done%&7/&a%total% &7quêtes&8)"
-      header:
+    # Variables : %job_type_name%, %done%/%total% (quêtes finies du métier / quêtes du métier), %number% (n° de la
+    # quête), %job_name% (quête en cours), %obj_display_name%, %obj_progress%, %obj_total%, %job_exp_reward%,
+    # %job_points_reward%, %tier_multiplier%, %tier_level%, %percent% (avancement de la quête en cours).
+    quest_item:
+      name: "&6&l%job_name% &8(&e%number%&7/&e%total%&8)"
+      name_all_done: "&a&l✔ %job_type_name% &2(Terminé)"
+      lore_top:
         - ""
-        - "&8&l« &7Quêtes du jour &8&l»"
+        - "&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»"
         - ""
-      quest_title: "&f%number%. &e%job_name%"
-      quest_title_done: "&a✔ %job_name% &8(terminée)"
-      objective_line: "&8  • &7%obj_display_name%: %obj_progress%&7/&f%obj_total%"
-      reward_line: "&8  » &e+%job_exp_reward% XP &8· &6+%job_points_reward% JobsPoints"
-      tier_line: "&8  » &7Palier &e×%tier_multiplier% &7dès le niveau &e%tier_level%"
-      change_hint: "&8  » &7%click% &8: &7changer cette quête"
-      # Clic de la quête 1, 2 et 3 (le plugin lit : clic gauche, clic droit, Shift + clic).
-      clicks:
-        - "Clic gauche"
-        - "Clic droit"
-        - "Shift + clic"
-      footer_changes_left:
-        - "&7Changement possible aujourd'hui : &e%changes_left%"
-        - "&8(seulement une quête pas commencée)"
-      footer_no_change_left:
-        - "&7Changement du jour déjà fait"
-        - "&7dans ce métier."
+      objectives_header: "&7&l« &f&lObjectifs &8&l»"
+      objective_line: "&8&l ▪ &7%obj_display_name% &8&l» %obj_progress%&7/&f%obj_total%"
+      rewards_header: "&7&l« &a&lRécompenses &8&l»"
+      reward_lines:
+        - "&8&l ▪ &e+%job_exp_reward% XP de métier"
+        - "&8&l ▪ &6+%job_points_reward% JobsPoints"
+      tier_line: "&8&l ▪ &7Bonus de palier &e×%tier_multiplier% &8(niveau %tier_level% et plus)"
+      quests_header: "&7&l« &f&lQuêtes du jour &8&l»"
+      quest_done: "&8&l ▪ &7Quête %number% &8&l» &aTerminée &2✔"
+      quest_current: "&8&l ▪ &7Quête %number% &8&l» &eEn cours &8(%percent% %)"
+      quest_locked: "&8&l ▪ &7Quête %number% &8&l» &cVerrouillée &4✘"
+      change_available: "&8&l ▪ &7Changement du jour &8&l» &aDisponible &2✔"
+      change_used: "&8&l ▪ &7Changement du jour &8&l» &cUtilisé &4✘"
+      # Bas du lore : changement possible (quête pas commencée / commencée), plus de changement, tout fini.
+      footer_change:
+        - "&7&o(( &e&oCliquez pour changer cette quête &7&o))"
+      footer_change_started:
+        - "&7&o(( &e&oCliquez pour changer cette quête &7&o))"
+        - "&8&o(la progression faite sera perdue)"
+      footer_no_change:
+        - "&8&o(( Une quête changée par jour et par métier. ))"
+      footer_all_done:
+        - "&8&o(( Nouvelles quêtes demain. ))"
     items:
       filler_black_glass:
         type: "FILLER"
@@ -54,8 +62,9 @@ menus:
         lore:
           - ''
           - "&fChaque jour, chaque métier vous donne"
-          - "&f3 quêtes. Chacune rapporte de l'XP"
-          - "&fde métier et des JobsPoints."
+          - "&f3 quêtes, l'une après l'autre."
+          - "&fChacune rapporte de l'XP de métier"
+          - "&fet des JobsPoints."
           - "&fUn bloc posé à la main ne compte pas"
           - "&fquand vous le recassez."
           - ""

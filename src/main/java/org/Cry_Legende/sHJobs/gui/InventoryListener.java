@@ -102,6 +102,7 @@ public class InventoryListener implements Listener {
         synchronized (playerData) {
             for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
                 if (dailyJob.isCompleted()) continue;
+                if (!plugin.getJobManager().isCurrentQuest(playerData, dailyJob)) continue;
                 for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                     if (objective.getAction() == JobAction.SMELT && !dailyJob.isObjectiveCompleted(objective.getId())
                         && objective.checkSmeltCondition(smelted)) {

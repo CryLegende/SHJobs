@@ -68,6 +68,7 @@ public final class SHJobs extends JavaPlugin {
     private ShopManager shopManager;
     private org.Cry_Legende.sHJobs.shop.DailyLimits dailyLimits;
     private MenuManager menuManager;
+    private org.Cry_Legende.sHJobs.gui.QuestChanges questChanges;
     private CustomItemManager customItemManager;
     private LeaderboardManager leaderboardManager;
 
@@ -116,6 +117,7 @@ public final class SHJobs extends JavaPlugin {
         this.shopManager = new ShopManager(this);
         this.dailyLimits = new org.Cry_Legende.sHJobs.shop.DailyLimits(this);
         this.menuManager = new MenuManager(this);
+        this.questChanges = org.Cry_Legende.sHJobs.gui.QuestChanges.create(this);
         this.leaderboardManager = new LeaderboardManager(this);
 
         this.jobManager.loadJobTemplates();
@@ -176,6 +178,9 @@ public final class SHJobs extends JavaPlugin {
             }
         }
 
+        if (this.questChanges != null) {
+            this.questChanges.shutdown();
+        }
         if (this.leaderboardManager != null) {
             this.leaderboardManager.stopUpdateTask();
         }
@@ -550,6 +555,9 @@ public final class SHJobs extends JavaPlugin {
         this.jobManager.loadJobTemplates();
         this.shopManager.loadShopItems();
         this.menuManager.loadMenus();
+        if (this.questChanges != null) {
+            this.questChanges.reload();
+        }
 
         // Joueurs connectés : leurs quêtes du jour prennent les totaux relus, une quête déjà au-dessus se termine
         for (Player online : Bukkit.getOnlinePlayers()) {
@@ -612,6 +620,10 @@ public final class SHJobs extends JavaPlugin {
 
     public ShopManager getShopManager() {
         return shopManager;
+    }
+
+    public org.Cry_Legende.sHJobs.gui.QuestChanges getQuestChanges() {
+        return questChanges;
     }
 
     public MenuManager getMenuManager() {

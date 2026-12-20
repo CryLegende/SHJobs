@@ -131,19 +131,32 @@ general:
   # (tirage pondéré par selection_weight parmi les quêtes du métier). false = 6 quêtes au hasard, tous métiers mêlés.
   one_job_per_type: true
   # Tirage par joueur : chaque joueur tire ses propres quêtes du jour, quests_per_job par métier (1 à 5), toutes
-  # différentes, chacune passée par sa chaîne de remplacement (requirement). /jobs montre un item par métier avec ses
-  # quêtes dans le lore. false = la rotation commune d'une quête par métier (one_job_per_type).
+  # différentes, chacune passée par sa chaîne de remplacement (requirement). /jobs montre un item par métier.
+  # false = la rotation commune d'une quête par métier (one_job_per_type).
   per_player_draw: true
   quests_per_job: 3
-  # Changements gratuits par métier et par jour, depuis /jobs (clic gauche, clic droit, Shift + clic = quête 1, 2, 3),
-  # seulement sur une quête pas commencée. 0 = aucun changement.
+  # Quêtes d'un métier l'une après l'autre : seule la quête en cours avance, les suivantes restent cachées dans /jobs
+  # jusqu'à ce que la précédente soit finie. false = toutes les quêtes avancent en même temps.
+  sequential_quests: true
+  # Changements gratuits de la quête en cours, par métier et par jour (clic sur l'item du métier dans /jobs).
+  # 0 = aucun changement.
   quest_changes_per_job: 1
+  # Avancement (en %) au-delà duquel changer la quête en cours demande une confirmation (la progression est perdue).
+  quest_change_warning_percent: 30
+  # Confirmation dans une fenêtre (clients 1.21.6 et plus, joueur aveuglé pendant la fenêtre) ; false ou client plus
+  # ancien = avertissement dans le chat et 2e clic dans les 15 secondes. dialog_min_protocol : version de protocole
+  # minimale avec ViaVersion (771 = 1.21.6).
+  quest_change_dialog: true
+  blind_during_dialogs: true
+  dialog_min_protocol: 771
   # Plafond d'achats et de reventes par joueur et par jour, tous articles confondus (0 = aucun plafond), en plus des
-  # limites par article. Remis à zéro à la rotation.
+  # limites par article. Remis à zéro à la rotation. 6 et 4 = le plus que faisait un joueur par jour avec la rotation
+  # de 6 articles (novembre-décembre 2026 : 5 achats, 4 reventes).
   max_purchases_per_day: 6
   max_sales_per_day: 4
-  # Son d'une quête changée depuis /jobs.
+  # Sons : quête changée depuis /jobs, avertissement avant de changer une quête avancée.
   quest_change_sound: ITEM_BOOK_PAGE_TURN:0.8:1.0
+  quest_change_warning_sound: BLOCK_NOTE_BLOCK_BASS:0.7:0.8
   # Paliers : à partir de ce niveau dans le métier de la quête, ses objectifs et son XP sont multipliés (les points
   # ne changent pas). Le palier est fixé quand la quête du jour est attribuée. Liste vide = aucun palier.
   # Menu : ligne main_jobs_menu.daily_job_tier_lore de menus.yml.

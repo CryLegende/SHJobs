@@ -38,6 +38,11 @@ public class JobManager {
     private volatile boolean perPlayerDraw = false;
     private volatile int questsPerJob = 1;
     private volatile int questChangesPerJob = 0;
+    // general.sequential_quests : les quêtes d'un métier se font l'une après l'autre (seule la quête en cours avance,
+    // les suivantes restent cachées) ; general.quest_change_warning_percent : au-delà, changer la quête en cours
+    // demande une confirmation
+    private volatile boolean sequentialQuests = true;
+    private volatile int changeWarningPercent = 30;
 
     public JobManager(SHJobs plugin) {
         this.plugin = plugin;
@@ -114,6 +119,8 @@ public class JobManager {
         perPlayerDraw = general != null && general.getBoolean("per_player_draw", false);
         questsPerJob = general == null ? 1 : Math.max(1, Math.min(MAX_QUESTS_PER_JOB, general.getInt("quests_per_job", 1)));
         questChangesPerJob = general == null ? 0 : Math.max(0, general.getInt("quest_changes_per_job", 0));
+        sequentialQuests = general == null || general.getBoolean("sequential_quests", true);
+        changeWarningPercent = general == null ? 30 : Math.max(0, Math.min(100, general.getInt("quest_change_warning_percent", 30)));
         if (perPlayerDraw && !oneJobPerType) {
             plugin.getLogger().warning("general.per_player_draw needs one_job_per_type: true; quests are drawn per job anyway.");
         }
@@ -144,7 +151,8 @@ public class JobManager {
         checkRequirements();
         loadGeneralRules();
         plugin.getLogger().info("Loaded " + jobTemplates.size() + " job templates (" + (perPlayerDraw
-            ? questsPerJob + " per job drawn per player, " + questChangesPerJob + " change(s) per job a day"
+            ? questsPerJob + " per job drawn per player" + (sequentialQuests ? " one after the other" : "") + ", "
+                + questChangesPerJob + " change(s) per job a day"
             : oneJobPerType ? "one per job type" : "random")
             + ", " + levelTiers.size() + " level tier(s)" + (tierIgnoredJobs.isEmpty() ? "" : " except " + tierIgnoredJobs)
             + ", " + placedBlocks.trackedCount() + " block type(s) ignored when player-placed).");
@@ -374,6 +382,43 @@ public class JobManager {
         return perPlayerDraw ? questChangesPerJob : 0;
     }
 
+    /** Quêtes d'un métier l'une après l'autre (tirage par joueur et general.sequential_quests). */
+    public boolean isSequential() {
+        return perPlayerDraw && sequentialQuests;
+    }
+
+    /** Progression (en %) au-delà de laquelle changer la quête en cours demande une confirmation. */
+    public int getChangeWarningPercent() {
+        return changeWarningPercent;
+    }
+
+    /**
+     * Vrai si cette quête peut avancer : toujours, sauf quand les quêtes d'un métier se font l'une après l'autre et
+     * qu'une quête du même métier placée avant elle n'est pas finie. Appelé sous le verrou du joueur.
+     */
+    public boolean isCurrentQuest(PlayerData playerData, DailyJob job) {
+        if (!isSequential()) {
+            return true;
+        }
+        JobType type = job.getTemplate().getJobType();
+        for (DailyJob other : playerData.getActiveDailyJobs().values()) {
+            if (other == job || other.isCompleted() || other.getTemplate().getJobType() != type) continue;
+            if (other.getOrder() < job.getOrder()
+                || (other.getOrder() == job.getOrder() && other.getTemplate().getId().compareTo(job.getTemplate().getId()) < 0)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Quête en cours d'un métier : la première pas finie dans l'ordre, vide si toutes sont finies. */
+    public Optional<DailyJob> currentQuest(PlayerData playerData, JobType type) {
+        for (DailyJob job : jobQuests(playerData, type)) {
+            if (!job.isCompleted()) return Optional.of(job);
+        }
+        return Optional.empty();
+    }
+
     /** Quêtes du jour du joueur dans un métier, dans leur ordre (tirage par joueur). */
     public List<DailyJob> jobQuests(PlayerData playerData, JobType type) {
         List<DailyJob> quests = new ArrayList<>(questsPerJob);
@@ -470,7 +515,7 @@ public class JobManager {
 
     /** Ce que donne un changement de quête demandé par le joueur. */
     public enum ChangeResult {
-        CHANGED, DISABLED, NO_QUEST, STARTED, NO_CHANGE_LEFT, NOTHING_ELSE
+        CHANGED, DISABLED, NO_QUEST, NEEDS_CONFIRMATION, NO_CHANGE_LEFT, NOTHING_ELSE
     }
 
     /** Résultat d'un changement : la quête rendue et celle reçue (null si refusé). */
@@ -478,25 +523,34 @@ public class JobManager {
     }
 
     /**
-     * Change la quête n° {@code position} (0 = la première affichée) du métier, si elle n'est pas commencée et qu'il
-     * reste un changement au joueur dans ce métier aujourd'hui. La nouvelle quête prend sa place. Thread principal.
+     * Change la quête en cours du métier (la première pas finie), commencée ou non, s'il reste un changement au
+     * joueur dans ce métier aujourd'hui. Au-delà de general.quest_change_warning_percent de progression, le changement
+     * n'est fait que confirmé ({@code confirmed}) : sinon NEEDS_CONFIRMATION. {@code expectedId} (null = aucune) : la
+     * quête que le joueur a vue ; si ce n'est plus la quête en cours, rien n'est changé (NO_QUEST). La nouvelle quête
+     * prend sa place, sans progression. Thread principal.
      */
-    public Change changeQuest(PlayerData playerData, JobType type, int position) {
+    public Change changeQuest(PlayerData playerData, JobType type, String expectedId, boolean confirmed) {
         synchronized (playerData) {
             int allowed = getQuestChangesPerJob();
             if (allowed <= 0) {
                 return new Change(ChangeResult.DISABLED, null, null);
             }
             List<DailyJob> quests = jobQuests(playerData, type);
-            if (position < 0 || position >= quests.size()) {
-                return new Change(ChangeResult.NO_QUEST, null, null);
+            DailyJob current = null;
+            for (DailyJob job : quests) {
+                if (!job.isCompleted()) {
+                    current = job;
+                    break;
+                }
             }
-            DailyJob current = quests.get(position);
-            if (!current.isUntouched()) {
-                return new Change(ChangeResult.STARTED, current, null);
+            if (current == null || (expectedId != null && !expectedId.equals(current.getTemplate().getId()))) {
+                return new Change(ChangeResult.NO_QUEST, current, null);
             }
             if (changesUsed(quests) >= allowed) {
                 return new Change(ChangeResult.NO_CHANGE_LEFT, current, null);
+            }
+            if (!confirmed && current.progressFraction() * 100 > changeWarningPercent) {
+                return new Change(ChangeResult.NEEDS_CONFIRMATION, current, null);
             }
             DailyJob fresh = drawQuest(playerData, type, Set.of(current.getTemplate().getId(), current.getDrawnId()));
             if (fresh == null) {
@@ -505,7 +559,8 @@ public class JobManager {
             playerData.removeDailyJob(current.getTemplate().getId());
             playerData.addOrUpdateDailyJob(fresh.placed(current.getOrder(), fresh.getDrawnId(), true));
             plugin.getLogger().info("Daily job of " + playerData.getPlayerUUID() + " changed by the player: "
-                + current.getTemplate().getId() + " -> " + fresh.getTemplate().getId() + ".");
+                + current.getTemplate().getId() + " (" + Math.round(current.progressFraction() * 100) + " %) -> "
+                + fresh.getTemplate().getId() + ".");
             return new Change(ChangeResult.CHANGED, current, fresh);
         }
     }
@@ -526,6 +581,13 @@ public class JobManager {
     public Optional<DailyJob> representative(List<DailyJob> quests) {
         if (quests.isEmpty()) {
             return Optional.empty();
+        }
+        if (sequentialQuests) {
+            // quêtes l'une après l'autre : la quête en cours (la première pas finie), sinon la première
+            for (DailyJob job : quests) {
+                if (!job.isCompleted()) return Optional.of(job);
+            }
+            return Optional.of(quests.get(0));
         }
         DailyJob best = null;
         double bestFraction = -1;
@@ -962,6 +1024,22 @@ public class JobManager {
                 player.playSound(player.getLocation(), sound, template.getRewardSoundVolume(), template.getRewardSoundPitch()));
         }
 
+        if (isSequential()) {
+            // quête suivante du métier, ouverte maintenant
+            List<DailyJob> quests;
+            synchronized (playerData) {
+                quests = jobQuests(playerData, type);
+            }
+            for (int i = 0; i < quests.size(); i++) {
+                if (quests.get(i).isCompleted()) continue;
+                plugin.getMessages().sendPlayerMessage(player, "jobs.next_quest_open",
+                    "%job_type%", config.plainText(type.getDisplayName()),
+                    "%job_name%", config.plainText(quests.get(i).getTemplate().getDisplayName()),
+                    "%number%", String.valueOf(i + 1),
+                    "%total%", String.valueOf(quests.size()));
+                break;
+            }
+        }
         if (reward.bonus() > 0) {
             plugin.getMessages().sendPlayerMessage(player, "rewards.all_daily_completed",
                 "%amount%", String.valueOf(reward.bonus()),

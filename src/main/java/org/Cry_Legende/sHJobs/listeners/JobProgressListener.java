@@ -63,6 +63,7 @@ public class JobProgressListener implements Listener {
     private void progressLocked(Player player, PlayerData playerData, JobAction actionType, Object primaryTarget, Object secondaryTarget, int amount) {
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue; // Job déjà complété
+            if (!plugin.getJobManager().isCurrentQuest(playerData, dailyJob)) continue; // quête suivante, pas encore ouverte
 
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                 if (objectiveDone(dailyJob, objective)) continue; // Objectif déjà complété
@@ -372,6 +373,7 @@ public class JobProgressListener implements Listener {
         }
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue;
+            if (!plugin.getJobManager().isCurrentQuest(playerData, dailyJob)) continue;
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                 if (objective.getAction() == action && !objectiveDone(dailyJob, objective)) {
                     return true;
@@ -477,6 +479,7 @@ public class JobProgressListener implements Listener {
         boolean needsWalkObjectiveCheck = false;
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue;
+            if (!plugin.getJobManager().isCurrentQuest(playerData, dailyJob)) continue;
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                 if (objective.getAction() == JobAction.WALK && !objectiveDone(dailyJob, objective)) {
                     needsWalkObjectiveCheck = true;
@@ -500,6 +503,7 @@ public class JobProgressListener implements Listener {
     private void walkLocked(Player player, PlayerData playerData, double distanceMoved) {
         for (DailyJob dailyJob : playerData.getActiveDailyJobs().values()) {
             if (dailyJob.isCompleted()) continue;
+            if (!plugin.getJobManager().isCurrentQuest(playerData, dailyJob)) continue;
             for (JobObjective objective : dailyJob.getTemplate().getObjectives()) {
                 if (objective.getAction() == JobAction.WALK && !objectiveDone(dailyJob, objective)) {
 
