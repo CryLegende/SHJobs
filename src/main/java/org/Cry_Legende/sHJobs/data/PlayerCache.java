@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
 import org.bukkit.scheduler.BukkitTask;
 
@@ -249,7 +250,7 @@ public class PlayerCache {
     /**
      * Lit en base les niveaux de tous les joueurs, hors du fil principal (démarrage, base changée au rechargement).
      * Les joueurs en mémoire sont notés tout de suite ; pendant la lecture, un joueur hors ligne pas encore rendu reste
-     * « en chargement ».
+     * « en chargement ». Une lecture qui échoue est relancée seule toutes les general.level_table_retry_seconds.
      */
     public void loadLevelTable() {
         long generation = levelTable.begin();
@@ -258,18 +259,20 @@ public class PlayerCache {
                 levelTable.record(entry.getValue());
             }
         }
-        long start = System.nanoTime();
-        plugin.getStorageManager().loadAllLevels().whenComplete((stored, error) -> {
-            if (error != null) {
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Job levels of offline players not read: "
-                    + "%shjobs_player_level_<job>% stays at papi.job_not_loaded for them until the next start.", error);
-                return;
-            }
-            if (levelTable.fill(generation, stored)) {
-                plugin.getLogger().info("Job levels of " + stored.size() + " player(s) read in "
-                    + (System.nanoTime() - start) / 1_000_000 + " ms (%shjobs_player_level_<job>% for offline players).");
-            }
-        });
+        new LevelTableLoader(levelTable, () -> plugin.getStorageManager().loadAllLevels(),
+            () -> plugin.getConfigManager().getLevelTableRetrySeconds(), this::later, plugin.getLogger()).start(generation);
+    }
+
+    /** Tâche sur le fil principal dans {@code seconds} secondes ; rien si le plugin est arrêté. */
+    private void later(Runnable task, int seconds) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskLater(plugin, task, 20L * seconds);
+        } catch (IllegalPluginAccessException e) {
+            // arrêt du plugin pendant l'échec : la prochaine activation relit la table
+        }
     }
 
     /**

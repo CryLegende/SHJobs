@@ -79,6 +79,11 @@ public final class LevelTable {
         return ++generation;
     }
 
+    /** Vrai tant que la lecture {@code readGeneration} est la dernière commencée et n'a pas encore rempli la table. */
+    public boolean isCurrent(long readGeneration) {
+        return readGeneration == generation && !complete;
+    }
+
     /**
      * Lignes lues en base par la lecture {@code readGeneration}. Un joueur noté entre-temps garde sa valeur : elle vient
      * de ses données en mémoire, toujours au moins aussi récentes que la base.

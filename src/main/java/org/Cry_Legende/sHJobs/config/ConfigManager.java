@@ -58,6 +58,7 @@ public class ConfigManager {
     private int leaderboardUpdateMinutes = 5;
     private int shiftPurchaseQuantity = 64;
     private int saveIntervalSeconds = 60;
+    private volatile int levelTableRetrySeconds = 30;
     private Map<JobType, String> jobSpecificXpFormulas;
     private Map<JobType, Integer> jobSpecificMaxLevels;
     private Map<JobType, Map<Integer, Long>> jobSpecificFixedExp;
@@ -144,6 +145,7 @@ public class ConfigManager {
         leaderboardUpdateMinutes = Math.max(1, config.getInt("general.leaderboard_update_minutes"));
         shiftPurchaseQuantity = Math.max(1, config.getInt("general.shift_purchase_quantity"));
         saveIntervalSeconds = Math.max(10, config.getInt("general.save_interval_seconds", 60));
+        levelTableRetrySeconds = Math.max(5, config.getInt("general.level_table_retry_seconds", 30));
 
         jobSpecificXpFormulas = new HashMap<>();
         jobSpecificMaxLevels = new HashMap<>();
@@ -351,6 +353,14 @@ public class ConfigManager {
     /** Secondes entre deux écritures des joueurs modifiés (general.save_interval_seconds, 10 au moins). */
     public int getSaveIntervalSeconds() {
         return saveIntervalSeconds;
+    }
+
+    /**
+     * Secondes avant de relancer la lecture des niveaux de tous les joueurs quand elle a échoué
+     * (general.level_table_retry_seconds, 5 au moins).
+     */
+    public int getLevelTableRetrySeconds() {
+        return levelTableRetrySeconds;
     }
 
     /** Total minimal d'un objectif pour avoir la barre d'action. */
