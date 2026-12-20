@@ -1,5 +1,8 @@
 package org.Cry_Legende.sHJobs.config;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.Cry_Legende.sHJobs.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
@@ -11,12 +14,16 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.logging.Level;
 
 public class Messages {
 
     // Codes couleur reconnus après « & » (comme les autres plugins SkyHand)
     private static final String CODES = "0123456789AaBbCcDdEeFfKkLlMmNnOoRrXx";
+    // Texte à codes § en composant, couleurs hexadécimales comprises (§x§r§r§g§g§b§b), comme un message du chat
+    private static final LegacyComponentSerializer SECTION = LegacyComponentSerializer.builder()
+        .character(LegacyComponentSerializer.SECTION_CHAR).hexColors().useUnusualXRepeatedCharacterHexFormat().build();
 
     private final SHJobs plugin;
     private File messagesFile;
@@ -136,6 +143,40 @@ public class Messages {
         }
         String processedMessage = plugin.getMenuManager().applyPlaceholders(rawMessage, player, null);
         player.sendMessage(colorize(prefix + processedMessage));
+    }
+
+    /**
+     * Lignes de texte venues de la config (codes &amp;, placeholders), comme les autres messages du plugin. Si
+     * {@code clickCommand} n'est pas vide, un clic sur n'importe quelle ligne fait lancer cette commande au joueur ; si
+     * {@code hoverText} n'est pas vide, il s'affiche au survol des lignes. Les paires de {@code replacements} valent
+     * dans les lignes et le survol.
+     */
+    public void sendLines(Player player, List<String> lines, String clickCommand, String hoverText, String... replacements) {
+        ClickEvent<?> click = clickCommand == null || clickCommand.isBlank() ? null : ClickEvent.runCommand(clickCommand);
+        HoverEvent<Component> hover = hoverText == null || hoverText.isBlank() ? null
+            : HoverEvent.showText(component(player, hoverText, replacements));
+        boolean first = true;
+        for (String line : lines) {
+            Component text = component(player, (first ? prefix : "") + line, replacements);
+            first = false;
+            if (click != null) {
+                text = text.clickEvent(click);
+            }
+            if (hover != null) {
+                text = text.hoverEvent(hover);
+            }
+            player.sendMessage(text);
+        }
+    }
+
+    /** Texte de la config en composant : variables, placeholders, codes &amp; (couleurs hexadécimales comprises). */
+    private Component component(Player player, String raw, String... replacements) {
+        String text = raw;
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            text = text.replace(replacements[i], replacements[i + 1]);
+        }
+        text = plugin.getMenuManager().applyPlaceholders(text, player, null);
+        return SECTION.deserialize(colorize(text));
     }
 
     /** Barre d'action (au-dessus de la barre d'objets). Un texte vide dans messages.yml n'envoie rien. */

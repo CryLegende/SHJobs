@@ -22,6 +22,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -441,6 +442,45 @@ public final class SqlStorage implements StorageManager {
             }
             return new Purge(deleted, before, sqliteFile != null ? sqliteFile.length() : -1);
         });
+    }
+
+    // ------------------------------------------------------------------ table des niveaux
+
+    @Override
+    public CompletableFuture<Map<UUID, int[]>> loadAllLevels() {
+        return submit(c -> {
+            JobType[] types = JobType.values();
+            Map<UUID, int[]> all = new HashMap<>();
+            try (Statement st = c.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT player_uuid, job_type, level FROM shjobs_player_jobs")) {
+                while (rs.next()) {
+                    JobType type = JobType.fromString(rs.getString(2)).orElse(null);
+                    UUID uuid = parseUuid(rs.getString(1));
+                    if (type == null || uuid == null) {
+                        continue;
+                    }
+                    int[] levels = all.computeIfAbsent(uuid, id -> {
+                        int[] fresh = new int[types.length];
+                        Arrays.fill(fresh, 1);
+                        return fresh;
+                    });
+                    levels[type.ordinal()] = Math.max(1, rs.getInt(3));
+                }
+            }
+            return all;
+        });
+    }
+
+    /** UUID lu en base ; null s'il est illisible. */
+    private static UUID parseUuid(String text) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ classements

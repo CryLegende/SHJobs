@@ -113,6 +113,8 @@ public final class SHJobs extends JavaPlugin {
         }
 
         this.playerCache = new PlayerCache(this);
+        // Niveaux de tous les joueurs (hors ligne compris), lus sur le fil de la base avant toute autre lecture
+        this.playerCache.loadLevelTable();
         this.jobManager = new JobManager(this);
         this.shopManager = new ShopManager(this);
         this.dailyLimits = new org.Cry_Legende.sHJobs.shop.DailyLimits(this);
@@ -549,6 +551,8 @@ public final class SHJobs extends JavaPlugin {
                         getLogger().log(Level.WARNING, "Error closing the previous storage during reload.", e);
                     }
                 }
+                // Autre base, autres joueurs : la table des niveaux est relue
+                this.playerCache.loadLevelTable();
             }
         }
 
@@ -565,6 +569,7 @@ public final class SHJobs extends JavaPlugin {
             if (data != null && playerCache.isPlayerDataFullyLoaded(online.getUniqueId())) {
                 jobManager.rebindDailyJobs(data);
                 jobManager.catchUpLevels(data);
+                playerCache.recordLevels(data);
                 jobManager.reviewRequirements(data);
                 jobManager.settleReachedGoals(online, data);
             }

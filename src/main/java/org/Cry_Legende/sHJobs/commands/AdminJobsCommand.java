@@ -433,7 +433,9 @@ public class AdminJobsCommand implements CommandExecutor {
 
         JobType jobType = jobTypeOpt.get();
         String targetName = nameOf(target, args[2]);
+        int[] levelBefore = new int[1];
         plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+            levelBefore[0] = data.getLevel(jobType);
             switch (action) {
                 case "give" -> data.addExperience(jobType, amount);
                 case "remove" -> data.removeExperience(jobType, amount);
@@ -451,6 +453,7 @@ public class AdminJobsCommand implements CommandExecutor {
             if (onlineTarget != null) {
                 plugin.getMessages().sendPlayerMessage(onlineTarget, "player.exp_changed_by_admin",
                     "%job_type%", jobType.getDisplayName(), "%action%", action);
+                giveLevelRewards(onlineTarget, change, jobType, levelBefore[0]);
             }
         });
     }
@@ -489,7 +492,9 @@ public class AdminJobsCommand implements CommandExecutor {
         }
         final int finalLevel = level;
         String targetName = nameOf(target, args[2]);
+        int[] levelBefore = new int[1];
         plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+            levelBefore[0] = data.getLevel(jobType);
             data.setLevel(jobType, finalLevel);
             return true;
         }, change -> {
@@ -503,8 +508,19 @@ public class AdminJobsCommand implements CommandExecutor {
             if (onlineTarget != null) {
                 plugin.getMessages().sendPlayerMessage(onlineTarget, "player.level_changed_by_admin",
                     "%job_type%", jobType.getDisplayName(), "%level%", String.valueOf(finalLevel));
+                giveLevelRewards(onlineTarget, change, jobType, levelBefore[0]);
             }
         });
+    }
+
+    /**
+     * Récompenses de palier (level_rewards) des niveaux qu'une commande vient de faire franchir à un joueur connecté.
+     * Un joueur hors ligne n'en reçoit pas (elles ne sont pas rétroactives).
+     */
+    private void giveLevelRewards(Player onlineTarget, StorageManager.OfflineChange change, JobType jobType, int levelBefore) {
+        if (change.result() == StorageManager.OfflineResult.SAVED && onlineTarget.isOnline()) {
+            plugin.getJobManager().giveLevelRewards(onlineTarget, jobType, levelBefore, change.data().getLevel(jobType));
+        }
     }
 
     // --- POINTS Sub-commands ---

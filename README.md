@@ -43,6 +43,20 @@ Utilisé sur : **Opale**.
 - Les actions d'un même joueur peuvent arriver sur plusieurs fils de région (DivineMC) : l'ajout à un objectif est atomique et une quête ne se termine (message et récompenses) qu'une fois.
 - Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident ; une pile WildStacker tuée d'un coup compte chacune de ses créatures), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
 
+## Niveaux de métier
+
+- `%shjobs_player_level_<métier>%` répond pour tout joueur, connecté ou non : un joueur chargé donne le niveau de ses données, les autres celui d'une table en mémoire des niveaux de tous les joueurs (un joueur jamais venu : 1). D'autres plugins peuvent ainsi lire le niveau des membres hors ligne d'une île, depuis n'importe quel fil.
+- La table est lue en base au démarrage, en une requête sur le fil de la base (SQLite ou MySQL), avant toute autre lecture ; pendant cette lecture (quelques dizaines de ms), un joueur hors ligne pas encore lu donne `papi.job_not_loaded` (« Chargement... »), comme avant. Elle est ensuite tenue à jour à chaque changement de niveau (quête finie, `/shjobs exp` et `/shjobs level`, connecté ou non, niveaux rendus par l'XP déjà gagnée au chargement d'un joueur ou au `/shjobs reload`) et à chaque écriture d'un joueur en base. Un `/shjobs reload` qui change de base la relit.
+- Une valeur par joueur et par métier : environ 110 octets par joueur (6 600 joueurs : moins d'1 Mo).
+- Les autres placeholders du joueur demandent toujours ses données chargées (joueur connecté).
+
+## Récompenses de palier
+
+- Section `level_rewards` de `config.yml`, vide par défaut (exemple commenté au-dessus) : par métier puis par niveau, un `message` (lignes à codes &, placeholders acceptés), un `click_command` facultatif (commande lancée par le joueur quand il clique sur une ligne du message), un `hover_text` facultatif (texte au survol) et des `commands` console facultatives. Variables : `%player%`, `%job%` (id du métier), `%job_name%` (nom du métier, sans couleur dans les commandes), `%level%`.
+- Donnée une seule fois, au moment où le joueur atteint le niveau : à la fin d'une quête (après les lignes de gain et le niveau atteint, avant l'annonce de la quête suivante) ou par `/shjobs exp` et `/shjobs level` sur un joueur connecté. Plusieurs niveaux passés d'un coup donnent chaque palier franchi, du plus bas au plus haut.
+- Pas rétroactive : rien pour un niveau atteint avant l'ajout de la récompense, ni pour un joueur hors ligne, ni pour les niveaux rendus par l'XP déjà gagnée (étape d'XP baissée). Un niveau ne baisse que par commande d'administration : le repasser redonne la récompense.
+- `/shjobs reload` relit la section ; une entrée mal écrite (métier inconnu, niveau sous 2 ou au-dessus du niveau maximum, ni message ni commande) est signalée dans la console.
+
 ## Boutique
 
 - Boutique par métier : `shop_menu` de `menus.yml` montre un item `JOB_SHOP_<MÉTIER>` par métier (niveau du joueur, articles débloqués, niveau du prochain article) ; un clic ouvre `shop_job_menu`, tous les articles du métier (`required_job_type`) triés par niveau demandé puis par prix, dans `article_slots`. Un article pas encore débloqué reste visible avec le niveau qu'il demande. Clic gauche : acheter (Shift : plusieurs), clic droit : revendre (Shift : tout).
@@ -77,10 +91,10 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 
 | Sous-commande | Description | Permission |
 |---|---|---|
-| `reload` | Recharge `config.yml`, `messages.yml`, `menus.yml` et `custom_items.yml` ; une erreur de syntaxe annule le rechargement. | `shjobs.admin.reload` |
+| `reload` | Recharge `config.yml` (récompenses de palier comprises), `messages.yml`, `menus.yml` et `custom_items.yml` ; une erreur de syntaxe annule le rechargement. | `shjobs.admin.reload` |
 | `list [jobs\|shop]` | Rotation du jour et temps avant la suivante ; avec `jobs` ou `shop`, tous les ids. | `shjobs.admin.list` |
-| `exp <give\|remove\|set> <joueur> <métier> <montant>` | Gère l'XP de métier. | `shjobs.admin.exp.give`, `.remove`, `.set` |
-| `level set <joueur> <métier> <niveau>` | Définit le niveau de métier. | `shjobs.admin.level.set` |
+| `exp <give\|remove\|set> <joueur> <métier> <montant>` | Gère l'XP de métier ; un joueur connecté qui franchit un palier de `level_rewards` reçoit sa récompense. | `shjobs.admin.exp.give`, `.remove`, `.set` |
+| `level set <joueur> <métier> <niveau>` | Définit le niveau de métier (même règle de palier). | `shjobs.admin.level.set` |
 | `points <give\|remove\|set> <joueur> <montant>` | Gère les points de métier ; `give` annonce le gain au joueur connecté (`admin.points.give.received`). | `shjobs.admin.points.give`, `.remove`, `.set` |
 | `playerinfo <joueur>` (`info`) | Affiche les niveaux, l'XP, les points et les quêtes du jour d'un joueur. | `shjobs.admin.playerinfo` |
 | `job change <slot 1-6> [id_job]` | Change un job journalier de la rotation commune (refusé en tirage par joueur : `resetdaily <joueur>`). | `shjobs.admin.job.change` |

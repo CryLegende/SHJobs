@@ -2,6 +2,7 @@ package org.Cry_Legende.sHJobs.placeholders;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.Cry_Legende.sHJobs.SHJobs;
+import org.Cry_Legende.sHJobs.data.LevelTable;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.jobs.DailyJob;
 import org.Cry_Legende.sHJobs.jobs.JobObjective;
@@ -88,6 +89,16 @@ public class SHJobsExpansion extends PlaceholderExpansion {
             return null; // All other placeholders require a player
         }
 
+        // %shjobs_player_level_<job_type>% : aussi pour un joueur hors ligne ou pas encore chargé (table des niveaux de
+        // tous les joueurs ; jamais enregistré = 1). « Chargement » seulement pendant la lecture du démarrage.
+        if (params.startsWith("player_level_")) {
+            Optional<JobType> jobTypeOpt = JobType.fromString(params.substring("player_level_".length()));
+            if (jobTypeOpt.isPresent()) {
+                int level = plugin.getPlayerCache().levelOf(offlinePlayer.getUniqueId(), jobTypeOpt.get());
+                return level == LevelTable.UNKNOWN ? plugin.getMessages().getMessage("papi.job_not_loaded", false) : String.valueOf(level);
+            }
+        }
+
         PlayerData playerData = plugin.getPlayerCache().getPlayerData(offlinePlayer.getUniqueId());
         if (playerData == null) {
             return plugin.getMessages().getMessage("papi.job_not_loaded", false);
@@ -116,15 +127,6 @@ public class SHJobsExpansion extends PlaceholderExpansion {
         // %shjobs_player_points%
         if (params.equalsIgnoreCase("player_points")) {
             return String.valueOf(playerData.getJobPoints());
-        }
-
-        // %shjobs_player_level_<job_type>%
-        if (params.startsWith("player_level_")) {
-            String jobTypeStr = params.substring("player_level_".length());
-            Optional<JobType> jobTypeOpt = JobType.fromString(jobTypeStr);
-            if (jobTypeOpt.isPresent()) {
-                return String.valueOf(playerData.getLevel(jobTypeOpt.get()));
-            }
         }
 
         // %shjobs_player_exp_<job_type>%

@@ -43,6 +43,8 @@ public class JobManager {
     // demande une confirmation
     private volatile boolean sequentialQuests = true;
     private volatile int changeWarningPercent = 30;
+    // level_rewards : récompenses de palier, remplacées d'un coup au rechargement
+    private volatile LevelRewards levelRewards = LevelRewards.EMPTY;
 
     public JobManager(SHJobs plugin) {
         this.plugin = plugin;
@@ -150,12 +152,65 @@ public class JobManager {
             .anyMatch(template -> template.getObjectives().stream().anyMatch(obj -> obj.getAction() == JobAction.WALK));
         checkRequirements();
         loadGeneralRules();
+        loadLevelRewards();
         plugin.getLogger().info("Loaded " + jobTemplates.size() + " job templates (" + (perPlayerDraw
             ? questsPerJob + " per job drawn per player" + (sequentialQuests ? " one after the other" : "") + ", "
                 + questChangesPerJob + " change(s) per job a day"
             : oneJobPerType ? "one per job type" : "random")
             + ", " + levelTiers.size() + " level tier(s)" + (tierIgnoredJobs.isEmpty() ? "" : " except " + tierIgnoredJobs)
             + ", " + placedBlocks.trackedCount() + " block type(s) ignored when player-placed).");
+    }
+
+    /** Récompenses de palier (level_rewards), relues au démarrage et à chaque /shjobs reload. */
+    private void loadLevelRewards() {
+        LevelRewards loaded = LevelRewards.parse(plugin.getConfigManager().getRawConfig().getConfigurationSection("level_rewards"),
+            plugin.getLogger()::warning);
+        for (JobType type : JobType.values()) {
+            int highest = loaded.highestLevel(type);
+            int max = plugin.getConfigManager().getMaxLevel(type);
+            if (highest > max) {
+                plugin.getLogger().warning("level_rewards." + type.name().toLowerCase(Locale.ROOT) + ": level " + highest
+                    + " is above the max level of the job (" + max + "), it is never reached.");
+            }
+        }
+        levelRewards = loaded;
+        if (loaded.count() > 0) {
+            plugin.getLogger().info("Loaded " + loaded.count() + " level reward(s) (level_rewards).");
+        }
+    }
+
+    /**
+     * Donne les récompenses de palier (level_rewards) des niveaux franchis de {@code levelBefore} à {@code levelAfter},
+     * du plus bas au plus haut : message au joueur (clic et survol facultatifs) puis commandes console. Rien si le
+     * niveau n'a pas monté. Fil principal, joueur connecté.
+     */
+    public void giveLevelRewards(Player player, JobType type, int levelBefore, int levelAfter) {
+        List<LevelRewards.Reward> rewards = levelRewards.crossed(type, levelBefore, levelAfter);
+        if (rewards.isEmpty()) {
+            return;
+        }
+        ConfigManager config = plugin.getConfigManager();
+        String playerName = player.getName();
+        String jobId = type.name().toLowerCase(Locale.ROOT);
+        String jobName = type.getDisplayName();
+        String plainJobName = config.plainText(jobName);
+        for (LevelRewards.Reward reward : rewards) {
+            String level = String.valueOf(reward.level());
+            String click = reward.clickCommand().replace("%player%", playerName).replace("%job%", jobId)
+                .replace("%job_name%", plainJobName).replace("%level%", level);
+            plugin.getMessages().sendLines(player, reward.message(), click, reward.hoverText(),
+                "%player%", playerName, "%job%", jobId, "%job_name%", jobName, "%level%", level);
+            for (String command : reward.commands()) {
+                String line = command.replace("%player%", playerName).replace("%job%", jobId)
+                    .replace("%job_name%", plainJobName).replace("%level%", level).trim();
+                if (line.startsWith("/")) {
+                    line = line.substring(1);
+                }
+                if (!line.isEmpty()) {
+                    plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), line);
+                }
+            }
+        }
     }
 
     /** Quêtes à condition : leur quête de remplacement doit exister, sinon la condition est ignorée (quête donnée à tous). */
@@ -925,6 +980,9 @@ public class JobManager {
                 playerData.addExperience(type, exp);
             }
             int levelAfter = playerData.getLevel(type);
+            if (levelAfter != levelBefore) {
+                plugin.getPlayerCache().recordLevels(playerData);
+            }
             int points = template.getRewardJobPoints();
             if (points > 0) {
                 playerData.addJobPoints(points);
@@ -978,6 +1036,12 @@ public class JobManager {
             if (!template.getRewardCommands().isEmpty()) {
                 plugin.getLogger().info("Commands of job " + template.getId() + " not run: " + player.getName() + " left before the reward.");
             }
+            List<LevelRewards.Reward> missed = levelRewards.crossed(type, reward.levelBefore(), reward.levelAfter());
+            if (!missed.isEmpty()) {
+                plugin.getLogger().info("Level rewards of " + player.getName() + " not given (" + type + " level "
+                    + missed.stream().map(r -> String.valueOf(r.level())).collect(Collectors.joining(", "))
+                    + "): left before the reward.");
+            }
             return;
         }
         plugin.getMessages().sendPlayerMessage(player, "jobs.job_completed",
@@ -1026,6 +1090,10 @@ public class JobManager {
         } else {
             template.getRewardSoundOnComplete().ifPresent(sound ->
                 player.playSound(player.getLocation(), sound, template.getRewardSoundVolume(), template.getRewardSoundPitch()));
+        }
+        // Récompenses des paliers franchis, après le message de niveau et les gains de la quête
+        if (leveledUp) {
+            giveLevelRewards(player, type, reward.levelBefore(), reward.levelAfter());
         }
 
         if (isSequential()) {

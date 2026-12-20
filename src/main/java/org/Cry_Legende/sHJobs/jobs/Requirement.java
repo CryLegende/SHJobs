@@ -76,7 +76,8 @@ public final class Requirement {
 
     /**
      * %shjobs_player_level_<métier>% pris dans les données du joueur : à la connexion, ses données ne sont pas encore
-     * dans le cache que lit le placeholder.
+     * dans le cache, et le placeholder rendrait le niveau de la table (celui de la base, avant le rattrapage des
+     * niveaux) ou « Chargement » pendant la lecture du démarrage. Les données en cours de traitement font foi.
      */
     private static String ownLevels(String value, PlayerData data) {
         if (data == null || !value.contains("%shjobs_player_level_")) {

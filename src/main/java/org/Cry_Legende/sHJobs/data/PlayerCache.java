@@ -50,6 +50,8 @@ public class PlayerCache {
     // Joueurs dont une écriture rapide (achat, commande de points) est déjà demandée
     private final Set<UUID> quickSaves = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean periodicSaveRunning = new AtomicBoolean();
+    // Niveaux de tous les joueurs, connectés ou non (%shjobs_player_level_<métier>%)
+    private final LevelTable levelTable = new LevelTable();
     // Copie et demande d'écriture se font ensemble sous ce verrou : la base reçoit les copies dans l'ordre où elles
     // ont été prises, une copie ancienne n'écrase jamais une plus récente
     private final Object saveOrder = new Object();
@@ -110,6 +112,7 @@ public class PlayerCache {
 
                 playerDataCache.put(playerUUID, data);
                 markPlayerDataAsFullyLoaded(playerUUID); // Marquer comme chargé APRÈS l'avoir mis en cache
+                levelTable.record(data); // niveaux rattrapés compris
                 beingRead.remove(playerUUID);
                 applyPendingChanges(playerUUID);
                 plugin.getLogger().fine("[PlayerCache] Player data for " + playerUUID + " processed. isNew: " + isNewData + ". Cache size: " + playerDataCache.size());
@@ -160,7 +163,7 @@ public class PlayerCache {
         }
         CompletableFuture<Void> saved;
         synchronized (saveOrder) {
-            saved = plugin.getStorageManager().savePlayerData(data.copyForSave());
+            saved = plugin.getStorageManager().savePlayerData(copyForSave(data));
         }
         return saved
             .exceptionally(ex -> {
@@ -225,7 +228,7 @@ public class PlayerCache {
         synchronized (saveOrder) {
             for (Map.Entry<UUID, PlayerData> entry : playerDataCache.entrySet()) {
                 if (!failedLoads.contains(entry.getKey())) {
-                    copies.add(entry.getValue().copyForSave());
+                    copies.add(copyForSave(entry.getValue()));
                 }
             }
             if (copies.isEmpty()) {
@@ -238,6 +241,62 @@ public class PlayerCache {
             plugin.getLogger().fine("[PlayerCache] " + copies.size() + " player(s) saved at shutdown.");
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Saving " + copies.size() + " player(s) at shutdown failed.", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ table des niveaux
+
+    /**
+     * Lit en base les niveaux de tous les joueurs, hors du fil principal (démarrage, base changée au rechargement).
+     * Les joueurs en mémoire sont notés tout de suite ; pendant la lecture, un joueur hors ligne pas encore rendu reste
+     * « en chargement ».
+     */
+    public void loadLevelTable() {
+        long generation = levelTable.begin();
+        for (Map.Entry<UUID, PlayerData> entry : playerDataCache.entrySet()) {
+            if (isPlayerDataFullyLoaded(entry.getKey()) && !failedLoads.contains(entry.getKey())) {
+                levelTable.record(entry.getValue());
+            }
+        }
+        long start = System.nanoTime();
+        plugin.getStorageManager().loadAllLevels().whenComplete((stored, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Job levels of offline players not read: "
+                    + "%shjobs_player_level_<job>% stays at papi.job_not_loaded for them until the next start.", error);
+                return;
+            }
+            if (levelTable.fill(generation, stored)) {
+                plugin.getLogger().info("Job levels of " + stored.size() + " player(s) read in "
+                    + (System.nanoTime() - start) / 1_000_000 + " ms (%shjobs_player_level_<job>% for offline players).");
+            }
+        });
+    }
+
+    /**
+     * Niveau d'un joueur dans un métier, connecté ou non, sûr depuis n'importe quel fil : ses données s'il est chargé,
+     * sinon la table des niveaux (1 s'il n'a jamais été enregistré). {@link LevelTable#UNKNOWN} tant que la lecture du
+     * démarrage ne l'a pas rendu.
+     */
+    public int levelOf(UUID playerUUID, JobType type) {
+        PlayerData data = playerDataCache.get(playerUUID);
+        if (data != null && isPlayerDataFullyLoaded(playerUUID)) {
+            return data.getLevel(type);
+        }
+        int level = levelTable.level(playerUUID, type);
+        if (level == LevelTable.UNKNOWN) {
+            return level;
+        }
+        // Niveau maximal baissé depuis l'écriture : borné comme à la lecture du joueur
+        return Math.max(LevelTable.STARTING_LEVEL, Math.min(level, plugin.getConfigManager().getMaxLevel(type)));
+    }
+
+    /**
+     * Note dans la table les niveaux actuels d'un joueur en mémoire après un changement (quête finie, rechargement).
+     * Jamais les données de secours d'une lecture ratée.
+     */
+    public void recordLevels(PlayerData data) {
+        if (!failedLoads.contains(data.getPlayerUUID())) {
+            levelTable.record(data);
         }
     }
 
@@ -273,7 +332,7 @@ public class PlayerCache {
                 PlayerData data = entry.getValue();
                 if (!failedLoads.contains(entry.getKey()) && isPlayerDataFullyLoaded(entry.getKey()) && data.isDirty()) {
                     live.add(data);
-                    copies.add(data.copyForSave());
+                    copies.add(copyForSave(data));
                 }
             }
             if (copies.isEmpty()) {
@@ -289,6 +348,18 @@ public class PlayerCache {
                 plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Periodic save of " + copies.size() + " player(s) failed, retried at the next one.", error);
             }
         });
+    }
+
+    /**
+     * Copie d'un joueur pour la base (voir {@link PlayerData#copyForSave()}) ; les niveaux qu'elle porte sont notés en
+     * même temps dans la table des niveaux, sous le verrou du joueur.
+     */
+    private PlayerData copyForSave(PlayerData data) {
+        synchronized (data) {
+            PlayerData copy = data.copyForSave();
+            levelTable.record(data);
+            return copy;
+        }
     }
 
     /**
@@ -310,7 +381,7 @@ public class PlayerCache {
         }
         CompletableFuture<Void> saved;
         synchronized (saveOrder) {
-            saved = plugin.getStorageManager().savePlayerData(data.copyForSave());
+            saved = plugin.getStorageManager().savePlayerData(copyForSave(data));
         }
         saved.whenComplete((ok, error) -> {
             quickSaves.remove(playerUUID);
@@ -360,6 +431,7 @@ public class PlayerCache {
         if (data != null && isPlayerDataFullyLoaded(playerUUID)) {
             boolean changed = change.test(data);
             if (changed) {
+                levelTable.record(data);
                 saveSoon(playerUUID);
             }
             done.accept(new StorageManager.OfflineChange(changed ? StorageManager.OfflineResult.SAVED : StorageManager.OfflineResult.UNCHANGED, data));
@@ -377,6 +449,11 @@ public class PlayerCache {
                 } else if (result.result() == StorageManager.OfflineResult.IN_MEMORY) {
                     modify(playerUUID, create, change, done); // arrivé entre-temps : ses données en mémoire
                 } else {
+                    // Joueur arrivé depuis l'écriture : ses données, lues après elle, sont déjà notées (et peut-être
+                    // plus récentes)
+                    if (result.result() == StorageManager.OfflineResult.SAVED && result.data() != null && !isInMemory(playerUUID)) {
+                        levelTable.record(result.data());
+                    }
                     done.accept(result);
                 }
             }, mainThread);

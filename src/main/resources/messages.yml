@@ -236,6 +236,8 @@ general:
 # --- Messages pour PlaceholderAPI (si le placeholder est utilisé sans joueur ou avec une erreur) ---
 papi:
   job_not_available: "&eN/A"
+  # Données du joueur pas encore chargées. Pour %shjobs_player_level_<métier>% : seulement pendant la lecture des
+  # niveaux au démarrage, pour un joueur hors ligne pas encore lu.
   job_not_loaded: "&eChargement..."
   # Rang du classement sans joueur (%shjobs_leaderboard_<métier>_<rang>_...%).
   leaderboard_empty: "---"

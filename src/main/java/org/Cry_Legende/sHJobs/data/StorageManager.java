@@ -6,6 +6,7 @@ import org.Cry_Legende.sHJobs.jobs.LeaderboardEntry;
 import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
@@ -87,6 +88,12 @@ public interface StorageManager {
      * (VACUUM) quand des lignes sont parties.
      */
     CompletableFuture<Purge> purgeUndatedDailyJobs();
+
+    /**
+     * Niveaux de tous les joueurs enregistrés, en une lecture de la table des métiers, hors du fil principal. Chaque
+     * tableau est indexé par {@link JobType#ordinal()} ; un métier sans ligne vaut 1.
+     */
+    CompletableFuture<Map<UUID, int[]>> loadAllLevels();
 
     /**
      * Les meilleurs joueurs d'un métier, classés par niveau puis par expérience.

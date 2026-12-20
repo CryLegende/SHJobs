@@ -92,6 +92,16 @@ public class PlayerData {
         dirty = true;
     }
 
+    /** Niveaux de tous les métiers, indexés par {@link JobType#ordinal()} (copie). */
+    public synchronized int[] levelArray() {
+        JobType[] types = JobType.values();
+        int[] out = new int[types.length];
+        for (JobType type : types) {
+            out[type.ordinal()] = levels.getOrDefault(type, 1);
+        }
+        return out;
+    }
+
     /** XP totale pour être au niveau {@code targetLevel} (table cumulée de ConfigManager). */
     public long getTotalExpRequiredForLevel(JobType jobType, int targetLevel) {
         return SHJobs.getInstance().getConfigManager().getTotalExpForLevel(jobType, targetLevel);

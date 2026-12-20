@@ -3,23 +3,27 @@
 # Métiers des joueurs : jobs journaliers, niveaux d'XP et points de métier à dépenser dans la boutique.
 # Pendant le travail, une barre d'action brève montre la progression d'une quête du jour à 25, 50 et 75 %
 # (general.progress_actionbar) ; une quête finie tient en une ligne avec le compte des quêtes du jour (« 3/6 aujourd'hui »).
+# Un palier de métier peut donner un message (cliquable) et des commandes au joueur qui l'atteint (level_rewards).
 # Les messages sont dans messages.yml, les menus dans menus.yml et les objets revendables dans custom_items.yml.
 # Les données des joueurs sont écrites en base au fil du jeu (general.save_interval_seconds), tout de suite après un
-# achat, une revente ou une commande de points, et à leur départ.
+# achat, une revente ou une commande de points, et à leur départ. Les niveaux de tous les joueurs, connectés ou non,
+# sont lus en base au démarrage et gardés en mémoire pour %shjobs_player_level_<métier>%.
 #
 # Commandes :
 #   /jobs                         Ouvre le menu des métiers (le serveur y ajoute /job).
 #   /jobs shop                    Ouvre la boutique des métiers.
 #   /shjobs (alias /shjobsadmin, /sja)   Commandes d'administration. Sans aucun droit d'administration, /shjobs se
 #                                        comporte comme /jobs. Sous-commandes :
-#     reload                                                Recharge config.yml, messages.yml, menus.yml et custom_items.yml.
+#     reload                                                Recharge config.yml (récompenses de palier comprises),
+#                                                           messages.yml, menus.yml et custom_items.yml.
 #                                                           Une erreur de syntaxe annule le rechargement. La base n'est
 #                                                           rouverte que si database.* a changé ; la rotation du jour et les
 #                                                           joueurs ne sont pas touchés.
 #     list [jobs|shop]                                      Rotation du jour et temps avant la suivante ; avec jobs ou shop,
 #                                                           tous les ids disponibles.
-#     exp <give|remove|set> <joueur> <métier> <montant>     Gère l'XP de métier d'un joueur.
-#     level set <joueur> <métier> <niveau>                  Définit le niveau de métier d'un joueur.
+#     exp <give|remove|set> <joueur> <métier> <montant>     Gère l'XP de métier d'un joueur. Un joueur connecté qui franchit
+#                                                           un palier de level_rewards reçoit sa récompense.
+#     level set <joueur> <métier> <niveau>                  Définit le niveau de métier d'un joueur (même règle de palier).
 #     points <give|remove|set> <joueur> <montant>           Gère les points de métier d'un joueur.
 #     playerinfo <joueur>                                   Affiche les informations de métier d'un joueur (alias info).
 #     job change <slot 1-6> [id_job]                        Change un job journalier.
@@ -58,7 +62,13 @@
 # Placeholders PlaceholderAPI (identifiant shjobs) :
 #   %shjobs_time_until_reset%                                   Temps restant avant la rotation quotidienne (ex : 10h 30m 15s).
 #   %shjobs_player_points%                                      Points de métier du joueur.
-#   %shjobs_player_level_<métier>%                              Niveau du joueur dans un métier (ex : %shjobs_player_level_mineur%).
+#   %shjobs_player_level_<métier>%                              Niveau du joueur dans un métier (ex : %shjobs_player_level_mineur%),
+#                                                               connecté ou non, lisible depuis n'importe quel fil. Joueur
+#                                                               jamais venu : 1. Pendant la lecture des niveaux au démarrage
+#                                                               (quelques dizaines de ms), un joueur hors ligne pas encore lu
+#                                                               donne papi.job_not_loaded (« Chargement... »).
+#                                                               Les autres placeholders du joueur demandent ses données
+#                                                               chargées (joueur connecté).
 #   %shjobs_player_exp_<métier>%                                XP totale du joueur dans un métier.
 #   %shjobs_player_exp_required_<métier>%                       XP requise pour passer au niveau suivant.
 #   %shjobs_player_exp_progress_<métier>%                       XP gagnée dans le niveau en cours, sur l'XP requise.
@@ -251,6 +261,32 @@ job_types:
   pecheur:
     display_name: "&9Pêcheur"
     icon: "FISHING_ROD"
+
+# --- Récompenses de palier ---
+# Message et commandes donnés une seule fois, au moment où un joueur atteint un niveau dans un métier : quête finie, ou
+# /shjobs exp et /shjobs level sur un joueur connecté. Ils arrivent après le message de niveau gagné et les gains de la
+# quête. Plusieurs niveaux passés d'un coup donnent la récompense de chaque palier franchi, du plus bas au plus haut.
+# Pas rétroactif : rien pour un niveau atteint avant l'ajout de la récompense, ni pour les niveaux rendus par l'XP déjà
+# gagnée (étape d'XP baissée). Un niveau ne baisse que par commande d'administration : le repasser redonne la récompense.
+# Par métier (bucheron, mineur, agriculteur, chasseur, artisan, pecheur), puis par niveau (2 ou plus) :
+#   message         lignes envoyées au joueur (codes &, placeholders acceptés).
+#   click_command   facultatif : commande lancée par le joueur quand il clique sur une ligne du message.
+#   hover_text      facultatif : texte affiché au survol des lignes du message (codes &).
+#   commands        facultatif : commandes lancées par la console.
+# Variables : %player% (pseudo), %job% (id du métier, ex. agriculteur), %job_name% (nom du métier de job_types, sans
+# couleur dans click_command et commands), %level% (niveau atteint). Relu par /shjobs reload.
+# Exemple :
+#   level_rewards:
+#     agriculteur:
+#       10:
+#         message:
+#           - "&7&l« &a&lSH &8&l» &aMétier %job_name% &8• &7niveau &a%level% &7atteint !"
+#           - "&8 • &7Vos quêtes et la boutique : &a/jobs"
+#         click_command: "/jobs"
+#         hover_text: "&7Cliquez pour ouvrir le menu des métiers"
+#         commands:
+#           - "give %player% minecraft:bone_meal 32"
+level_rewards:
 
 # --- Job Templates ---
 # Define all possible jobs. 'selection_weight' determines chance of appearing.
