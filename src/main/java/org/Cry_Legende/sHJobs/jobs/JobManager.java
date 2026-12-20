@@ -552,7 +552,11 @@ public class JobManager {
             if (!confirmed && current.progressFraction() * 100 > changeWarningPercent) {
                 return new Change(ChangeResult.NEEDS_CONFIRMATION, current, null);
             }
-            DailyJob fresh = drawQuest(playerData, type, Set.of(current.getTemplate().getId(), current.getDrawnId()));
+            // Set.of refuse deux éléments égaux : la quête non remplacée a le même identifiant de modèle et de tirage
+            Set<String> excluded = new java.util.HashSet<>();
+            excluded.add(current.getTemplate().getId());
+            excluded.add(current.getDrawnId());
+            DailyJob fresh = drawQuest(playerData, type, excluded);
             if (fresh == null) {
                 return new Change(ChangeResult.NOTHING_ELSE, current, null);
             }
