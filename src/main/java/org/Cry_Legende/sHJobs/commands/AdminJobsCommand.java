@@ -178,7 +178,7 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
         UUID uuid = parseUuid(args[1]);
-        OfflinePlayer target = uuid != null ? Bukkit.getOfflinePlayer(uuid) : Bukkit.getOfflinePlayer(args[1]);
+        OfflinePlayer target = uuid != null ? Bukkit.getOfflinePlayer(uuid) : joueur(args[1]);
         String targetName = target.getName() != null ? target.getName() : args[1];
         Player online = target.getPlayer();
         if (online != null) {
@@ -251,7 +251,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "common.invalid_shop_item_id", "%id%", itemId);
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
+        OfflinePlayer target = joueur(args[1]);
         String targetName = target.getName() != null ? target.getName() : args[1];
         plugin.getDailyLimits().reset(target.getUniqueId(), itemId).whenCompleteAsync((cleared, error) -> {
             if (error != null) {
@@ -415,7 +415,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "common.no_permission");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
+        OfflinePlayer target = joueur(args[2]);
         Optional<JobType> jobTypeOpt = JobType.fromString(args[3]);
         long amount;
 
@@ -469,7 +469,7 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
 
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
+        OfflinePlayer target = joueur(args[2]);
         Optional<JobType> jobTypeOpt = JobType.fromString(args[3]);
         int level;
 
@@ -538,7 +538,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "common.no_permission");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[2]);
+        OfflinePlayer target = joueur(args[2]);
         long amount;
 
         try {
@@ -582,6 +582,23 @@ public class AdminJobsCommand implements CommandExecutor {
         });
     }
 
+    /**
+     * Joueur désigné par un pseudo tapé. Les UUID hors ligne dépendent des majuscules : joueur connecté à ce nom, sinon
+     * joueur déjà venu (majuscules ignorées dans les deux cas), sinon le nom tel qu'il est tapé.
+     */
+    @SuppressWarnings("deprecation")
+    static OfflinePlayer joueur(String nom) {
+        return premier(nom, Bukkit::getPlayerExact, Bukkit::getOfflinePlayerIfCached, Bukkit::getOfflinePlayer);
+    }
+
+    /** Première source qui connaît le nom ; la dernière répond toujours. */
+    static <T> T premier(String nom, Function<String, ? extends T> connecte, Function<String, ? extends T> dejaVenu,
+                         Function<String, ? extends T> tape) {
+        T joueur = connecte.apply(nom);
+        if (joueur == null) joueur = dejaVenu.apply(nom);
+        return joueur != null ? joueur : tape.apply(nom);
+    }
+
     // --- PLAYERINFO Sub-command ---
     private void handlePlayerInfoCommand(CommandSender sender, String label, String[] args) {
         if (args.length < 2) {
@@ -589,7 +606,7 @@ public class AdminJobsCommand implements CommandExecutor {
             return;
         }
 
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
+        OfflinePlayer target = joueur(args[1]);
         String targetName = nameOf(target, args[1]);
         PlayerData loaded = plugin.getPlayerCache().getPlayerData(target.getUniqueId());
         CompletableFuture<PlayerData> read = loaded != null ? CompletableFuture.completedFuture(loaded)

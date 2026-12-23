@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs.items;
 
+import org.Cry_Legende.sHJobs.FusionYaml;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -237,7 +238,7 @@ final class CustomItemsFile {
      * @throws YAMLException si le texte n'est pas du YAML valide
      */
     static RawEntries rawEntries(String text) {
-        Object root = new Yaml(new SafeConstructor(new LoaderOptions())).load(text);
+        Object root = new Yaml(new SafeConstructor(new LoaderOptions())).load(FusionYaml.lecteur(text));
         if (!(root instanceof Map<?, ?> map) || !(map.get("items") instanceof Map<?, ?> items)) {
             return new RawEntries(List.of(), List.of());
         }

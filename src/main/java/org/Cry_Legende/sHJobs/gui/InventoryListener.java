@@ -69,11 +69,7 @@ public class InventoryListener implements Listener {
             ItemStack itemTaken = event.getCurrentItem(); // Item dans le slot de résultat AVANT le clic
             if (itemTaken != null && itemTaken.getType() != Material.AIR) {
                 InventoryAction action = event.getAction();
-                if (action == InventoryAction.PICKUP_ALL ||
-                    action == InventoryAction.PICKUP_HALF ||
-                    action == InventoryAction.PICKUP_ONE ||
-                    action == InventoryAction.PICKUP_SOME ||
-                    action == InventoryAction.MOVE_TO_OTHER_INVENTORY) { // Shift-click
+                if (sortDuFour(action)) {
                     // La quantité réellement prise se lit au tick suivant, dans le slot de résultat : un clic sans effet
                     // (inventaire plein, curseur plein, clic annulé) ne doit pas faire avancer l'objectif.
                     Material smelted = itemTaken.getType();
@@ -89,6 +85,15 @@ public class InventoryListener implements Listener {
                 }
             }
         }
+    }
+
+    /** Clics qui peuvent sortir des objets de la case de résultat d'un four (touches 1 à 9, F et jeter comprises). */
+    static boolean sortDuFour(InventoryAction action) {
+        return switch (action) {
+            case PICKUP_ALL, PICKUP_HALF, PICKUP_ONE, PICKUP_SOME, MOVE_TO_OTHER_INVENTORY,
+                 HOTBAR_SWAP, DROP_ONE_SLOT, DROP_ALL_SLOT -> true;
+            default -> false;
+        };
     }
 
     /**

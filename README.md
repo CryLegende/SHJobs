@@ -43,6 +43,8 @@ Utilisé sur : **Opale**.
 - Les actions d'un même joueur peuvent arriver sur plusieurs fils de région (DivineMC) : l'ajout à un objectif est atomique et une quête ne se termine (message et récompenses) qu'une fois.
 - Types d'objectif : `BREAK`, `PLACE`, `STRIP`, `CRAFT`, `SMELT`, `FISH`, `KILL` (avec `projectile: true` pour les tirs à l'arc, à l'arbalète ou au trident ; une pile WildStacker tuée d'un coup compte chacune de ses créatures), `BREW` (potion comptée à la fin de l'infusion, pour le dernier joueur à avoir cliqué dans l'alambic), `SMITH` (garniture `TRIM` ou netherite `UPGRADE`), `HARVEST` (cueillette au clic droit), `WALK`. Le détail est en tête de `job_templates` dans `config.yml`.
 
+Un objectif `SMELT` compte tout ce qui sort de la case de résultat d'un four : clic, Maj+clic, touches 1 à 9, F et jet de l'objet.
+
 ## Niveaux de métier
 
 - `%shjobs_player_level_<métier>%` répond pour tout joueur, connecté ou non : un joueur chargé donne le niveau de ses données, les autres celui d'une table en mémoire des niveaux de tous les joueurs (un joueur jamais venu : 1). D'autres plugins peuvent ainsi lire le niveau des membres hors ligne d'une île, depuis n'importe quel fil.
@@ -104,6 +106,8 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `customitem save <id>` | Enregistre l'objet en main dans `custom_items.yml`. | `shjobs.admin.customitem` et `.customitem.save` |
 | `customitem list` | Liste les objets enregistrés. | `shjobs.admin.customitem` et `.customitem.list` |
 | `customitem give <id> [joueur]` | Donne une copie d'un objet enregistré. | `shjobs.admin.customitem` et `.customitem.give` |
+
+Les pseudos tapés sont reconnus sans tenir compte des majuscules (joueur connecté, ou déjà venu).
 
 ## Permissions
 
