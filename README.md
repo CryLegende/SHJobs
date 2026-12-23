@@ -45,6 +45,12 @@ Utilisé sur : **Opale**.
 
 Un objectif `SMELT` compte tout ce qui sort de la case de résultat d'un four : clic, Maj+clic, touches 1 à 9, F et jet de l'objet.
 
+## Fiche d'un métier, où trouver, métier de la semaine
+
+- Sous le titre de chaque métier, `/jobs` dit le niveau, le nombre de quêtes avant le suivant et ce que débloque le prochain niveau qui débloque quelque chose (articles de la boutique, quêtes complètes, palier, récompense de palier). Textes et `unlocks_shown` dans `main_jobs_menu.quest_item` de `menus.yml`.
+- La quête en cours dit où trouver sa ressource : une phrase par type d'objectif et ressource dans `sources.yml`. Ce fichier n'est jamais complété tout seul.
+- Métier de la semaine (`general.featured_job`) : ses quêtes rapportent `points_multiplier` fois plus de JobsPoints (le bonus des quêtes du jour ne change pas). Il passe seul au suivant de `order` tous les 7 jours à l'heure de `first_change` (heure de `timezone`), pareil pour tous. Étoile et ligne dans `/jobs`, `%shjobs_featured_job%` pour le reste.
+
 ## Niveaux de métier
 
 - `%shjobs_player_level_<métier>%` répond pour tout joueur, connecté ou non : un joueur chargé donne le niveau de ses données, les autres celui d'une table en mémoire des niveaux de tous les joueurs (un joueur jamais venu : 1). D'autres plugins peuvent ainsi lire le niveau des membres hors ligne d'une île, depuis n'importe quel fil.
@@ -102,6 +108,7 @@ Sous-commandes de `/shjobs`, utilisables aussi en console sauf `customitem save`
 | `job change <slot 1-6> [id_job]` | Change un job journalier de la rotation commune (refusé en tirage par joueur : `resetdaily <joueur>`). | `shjobs.admin.job.change` |
 | `shopitem change <slot 1-6> [id_article]` | Change un article de la boutique du jour. | `shjobs.admin.shop.changeitem` |
 | `resetdaily [joueur]` | Sans joueur : force la rotation des jobs et de la boutique pour tous. Avec un joueur (pseudo ou UUID) : refait à neuf ses seules quêtes du jour et oublie ses achats du jour, tout de suite s'il est connecté, à sa connexion sinon. | `shjobs.admin.resetdaily` |
+| `replacequest <joueur> <quête>` | Remplace une seule quête du jour pas finie d'un joueur connecté (complétion sur ses quêtes) ; les autres et leur progression restent, le changement du jour du joueur n'est pas consommé. Journalisé dans la console. | `shjobs.admin.replacequest` |
 | `resetlimits <joueur> [id_article]` | Remet à zéro les limites d'achat et de revente du jour d'un joueur, pour tous les articles ou pour un seul. | `shjobs.admin.resetlimits` |
 | `customitem save <id>` | Enregistre l'objet en main dans `custom_items.yml`. | `shjobs.admin.customitem` et `.customitem.save` |
 | `customitem list` | Liste les objets enregistrés. | `shjobs.admin.customitem` et `.customitem.list` |
@@ -129,6 +136,7 @@ Les pseudos tapés sont reconnus sans tenir compte des majuscules (joueur connec
 | `shjobs.admin.job.change` | `/shjobs job change`. | `op` |
 | `shjobs.admin.shop.changeitem` | `/shjobs shopitem change`. | `op` |
 | `shjobs.admin.resetdaily` | `/shjobs resetdaily`. | `op` |
+| `shjobs.admin.replacequest` | `/shjobs replacequest`. | `op` |
 | `shjobs.admin.resetlimits` | `/shjobs resetlimits`. | `op` |
 | `shjobs.admin.customitem` | Entrée de `/shjobs customitem` (chaque action a sa permission). | `op` |
 | `shjobs.admin.customitem.save` | `/shjobs customitem save`. | `op` |
@@ -144,6 +152,7 @@ plugins/SHJobs/
 ├── <a href="src/main/resources/config.yml">config.yml</a>
 ├── <a href="src/main/resources/custom_items.yml">custom_items.yml</a>
 ├── <a href="src/main/resources/menus.yml">menus.yml</a>
+├── <a href="src/main/resources/sources.yml">sources.yml</a>
 └── <a href="src/main/resources/messages.yml">messages.yml</a>
 </pre>
 

@@ -47,6 +47,27 @@ menus:
         - "&8&o(( Une quête changée par jour et par métier. ))"
       footer_all_done:
         - "&8&o(( Nouvelles quêtes demain. ))"
+      # Niveau du joueur dans le métier, sous le titre. %level%, %next% (niveau suivant), %quests% (quêtes à finir).
+      level_line: "&8&l ▪ &7Niveau &e%level% &8&l» &7niveau &e%next% &7dans &e%quests% quêtes"
+      level_line_one: "&8&l ▪ &7Niveau &e%level% &8&l» &7niveau &e%next% &7dans &e1 quête"
+      level_max: "&8&l ▪ &7Niveau &e%level% &8&l» &aMaximum atteint"
+      # Ce que débloque le niveau suivant (ou, s'il ne débloque rien, le prochain niveau qui débloque quelque chose).
+      # %unlock_level%, %unlock%. unlocks_shown = nombre de déblocages nommés, le reste est compté au bout de la
+      # dernière ligne (unlock_more, %count%). La fiche tient environ 27 lignes sur un écran 1080p.
+      unlocks_shown: 1
+      unlock_first: "&8&l ▪ &7Au niveau &e%unlock_level% &8&l» &f%unlock%"
+      unlock_next: "&8        &f%unlock%"
+      unlock_more: " &8(+%count%)"
+      unlock_full_quests: "Quêtes complètes"
+      unlock_quest: "Quête %quest%"
+      unlock_tier: "Quêtes ×%multiplier%, plus d'XP"
+      unlock_reward: "Un bonus d'île de Jake"
+      # Où trouver la ressource de la quête en cours (phrases de sources.yml). %source%
+      source_first: "&8&l ▪ &7Où &8&l» &f%source%"
+      source_next: "&8        &f%source%"
+      # Métier de la semaine (config.yml : general.featured_job). %multiplier%
+      featured_name_prefix: "&6★ "
+      featured_line: "&8&l ▪ &6★ Cette semaine &8&l» &6JobsPoints ×%multiplier%"
     items:
       filler_black_glass:
         type: "FILLER"

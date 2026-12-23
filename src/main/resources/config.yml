@@ -29,6 +29,8 @@
 #     job change <slot 1-6> [id_job]                        Change un job journalier.
 #     shopitem change <slot 1-6> [id_article]               Change un article de la boutique du jour.
 #     resetdaily                                            Force la rotation des jobs et de la boutique.
+#     replacequest <joueur> <quête>                         Remplace une seule quête du jour, pas finie, d'un joueur
+#                                                           connecté ; les autres quêtes et leur progression restent.
 #     resetlimits <joueur> [id_article]                     Remet à zéro les limites d'achat et de revente du jour d'un joueur
 #                                                           (tous les articles, ou un seul).
 #     customitem save <id>                                  Enregistre l'objet en main dans custom_items.yml.
@@ -53,6 +55,7 @@
 #   shjobs.admin.job.change        job change.
 #   shjobs.admin.shop.changeitem   shopitem change.
 #   shjobs.admin.resetdaily        resetdaily.
+#   shjobs.admin.replacequest      replacequest.
 #   shjobs.admin.resetlimits       resetlimits.
 #   shjobs.admin.customitem        customitem (entrée de la sous-commande).
 #   shjobs.admin.customitem.save   customitem save.
@@ -60,6 +63,8 @@
 #   shjobs.admin.customitem.give   customitem give.
 #
 # Placeholders PlaceholderAPI (identifiant shjobs) :
+#   %shjobs_featured_job%  %shjobs_featured_job_id%  %shjobs_featured_multiplier%
+#                                                               Métier de la semaine (general.featured_job).
 #   %shjobs_time_until_reset%                                   Temps restant avant la rotation quotidienne (ex : 10h 30m 15s).
 #   %shjobs_player_points%                                      Points de métier du joueur.
 #   %shjobs_player_level_<métier>%                              Niveau du joueur dans un métier (ex : %shjobs_player_level_mineur%),
@@ -188,6 +193,22 @@ general:
   # venus du jeu comptent (arbre, générateur, culture). Concerne les objectifs BREAK sans required_age. La position
   # des blocs posés est gardée dans les données du chunk (elle suit les pistons, survit aux redémarrages).
   placed_blocks_count: false
+  # Métier de la semaine : les quêtes de ce métier rapportent plus de JobsPoints (le bonus de toutes les quêtes du
+  # jour ne change pas). Il passe seul au suivant de la liste tous les 7 jours à l'heure de first_change, pareil pour
+  # tous, et se voit dans /jobs (étoile et ligne sur le métier). %shjobs_featured_job% donne son nom.
+  featured_job:
+    enabled: true
+    points_multiplier: 1.5
+    timezone: Europe/Paris
+    # Jour et heure du premier métier de la liste (un lundi à 06:00) : « aaaa-mm-jj hh:mm ».
+    first_change: "2026-12-21 06:00"
+    order:
+      - MINEUR
+      - AGRICULTEUR
+      - CHASSEUR
+      - BUCHERON
+      - ARTISAN
+      - PECHEUR
 
 # --- Logs ---
 # Lignes écrites dans SHLogs (plugins/SHLogs/SHJobs/), sans date : SHLogs l'ajoute.

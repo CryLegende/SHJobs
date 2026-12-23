@@ -58,6 +58,7 @@ public final class SHJobs extends JavaPlugin {
     private static SHJobs instance;
 
     private ConfigManager configManager;
+    private org.Cry_Legende.sHJobs.config.QuestSources questSources;
     private Messages messages;
     private MenuConfig menuConfig;
     private volatile StorageManager storageManager;
@@ -105,6 +106,7 @@ public final class SHJobs extends JavaPlugin {
         this.configManager = new ConfigManager(this);
         this.messages = new Messages(this);
         this.menuConfig = new MenuConfig(this);
+        this.questSources = new org.Cry_Legende.sHJobs.config.QuestSources(this);
         this.customItemManager = new CustomItemManager(this);
 
         if (!setupStorage()) {
@@ -511,7 +513,7 @@ public final class SHJobs extends JavaPlugin {
      * pas. La rotation du jour (shjobs_server_state.yml) et les données des joueurs ne sont pas touchées.
      */
     public ReloadResult reloadPluginLogic() {
-        for (String name : new String[]{"config.yml", "messages.yml", "menus.yml", "custom_items.yml"}) {
+        for (String name : new String[]{"config.yml", "messages.yml", "menus.yml", "custom_items.yml", "sources.yml"}) {
             File file = new File(getDataFolder(), name);
             if (!file.exists()) {
                 continue;
@@ -532,6 +534,7 @@ public final class SHJobs extends JavaPlugin {
         this.configManager.reloadConfig();
         this.messages.reloadMessages();
         this.menuConfig.reloadMenuConfig();
+        this.questSources.load();
         this.customItemManager.loadItems();
 
         boolean databaseFailed = false;
@@ -595,6 +598,10 @@ public final class SHJobs extends JavaPlugin {
 
     public Messages getMessages() {
         return messages;
+    }
+
+    public org.Cry_Legende.sHJobs.config.QuestSources getQuestSources() {
+        return questSources;
     }
 
     public MenuConfig getMenuConfig() {

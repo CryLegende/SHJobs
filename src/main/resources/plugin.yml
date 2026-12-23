@@ -49,6 +49,7 @@ permissions:
       shjobs.admin.shop.changeitem: true
       shjobs.admin.resetdaily: true
       shjobs.admin.resetlimits: true
+      shjobs.admin.replacequest: true
       shjobs.admin.customitem: true
       shjobs.admin.customitem.save: true
       shjobs.admin.customitem.list: true
@@ -91,6 +92,9 @@ permissions:
     default: op
   shjobs.admin.resetdaily:
     description: Forcer la rotation des jobs et de la boutique, ou refaire les quêtes du jour d'un joueur (/shjobs resetdaily [joueur]).
+    default: op
+  shjobs.admin.replacequest:
+    description: Remplacer une seule quête du jour d'un joueur (/shjobs replacequest <joueur> <quête>).
     default: op
   shjobs.admin.resetlimits:
     description: Remettre à zéro les limites d'achat et de revente du jour d'un joueur (/shjobs resetlimits).

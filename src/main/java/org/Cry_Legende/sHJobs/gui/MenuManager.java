@@ -113,6 +113,13 @@ public class MenuManager {
         }
     }
 
+    /** Menu des métiers ouvert rempli à nouveau (quête remplacée par le staff). */
+    public void refreshJobsMenu(Player player) {
+        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof JobsMenu) {
+            openJobsMenu(player);
+        }
+    }
+
     public void openShopMenu(Player player) {
         plugin.getLogger().fine("[MenuManager] Attempting to open ShopMenu for " + player.getName());
         ConfigurationSection menuData = menuConfig.getMenuConfiguration("shop_menu");

@@ -143,6 +143,22 @@ public class JobsTabCompleter implements TabCompleter {
                 case "resetdaily":
                     if (allowed.contains("resetdaily") && args.length == 2) return null; // Noms de joueurs
                     break;
+                case "replacequest":
+                    if (!allowed.contains("replacequest")) {
+                        break;
+                    }
+                    if (args.length == 2) return null; // Noms de joueurs
+                    if (args.length == 3) {
+                        org.bukkit.entity.Player target = org.bukkit.Bukkit.getPlayerExact(args[1]);
+                        org.Cry_Legende.sHJobs.data.PlayerData data = target == null ? null
+                            : plugin.getPlayerCache().getPlayerData(target.getUniqueId());
+                        if (data != null) {
+                            StringUtil.copyPartialMatches(args[2], data.getActiveDailyJobs().values().stream()
+                                .filter(job -> !job.isCompleted()).map(job -> job.getTemplate().getId())
+                                .collect(Collectors.toList()), completions);
+                        }
+                    }
+                    break;
                 case "resetlimits":
                     if (!allowed.contains("resetlimits")) {
                         break;

@@ -38,6 +38,12 @@ admin:
     no_data: "&7&l« &e&lSH &8&l» &e%player% &7n'a aucune donnée de métier."
     busy: "&7&l« &e&lSH &8&l» &7Données de &e%player% &7en cours de chargement ou d'enregistrement, réessayez dans un instant."
     failure: "&7&l« &c&lSH &8&l» &7Quêtes du jour de &c%player% &7non renouvelées (voir la console)."
+  replacequest:
+    usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs replacequest <joueur> <quête>"
+    success: "&7&l« &a&lSH &8&l» &7Quête &a%quest% &7de &a%player% &7remplacée par &a%new_quest%&7."
+    offline: "&7&l« &e&lSH &8&l» &e%player% &7n'est pas connecté : ses quêtes seront neuves au prochain jour."
+    no_quest: "&7&l« &e&lSH &8&l» &e%player% &7n'a pas de quête &e%quest% &7à finir."
+    nothing_else: "&7&l« &e&lSH &8&l» &7Aucune autre quête ne peut remplacer &e%quest% &7pour &e%player%&7."
   resetlimits:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs resetlimits <joueur> [id_article]"
     success_all: "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro (&a%count% article(s)&7)."
@@ -160,6 +166,7 @@ jobs:
   quest_change_confirm_chat: "&7&l« &6&lSH &8&l» &7Vous avez déjà fait &e%percent% % &7de &e%job_name%&7. Cliquez encore dans les 15 secondes pour la changer quand même &8(la progression sera perdue)&7."
   # Quêtes l'une après l'autre : quête suivante ouverte, après le bloc de fin de quête. %job_type% métier,
   # %job_name% quête ouverte, %number%/%total% sa place dans les quêtes du métier.
+  quest_replaced: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7le staff a remplacé votre quête par &e%job_name% &7(/jobs)"
   next_quest_open: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7quête suivante &e%job_name% &8(&e%number%&7/&e%total%&8) &7(/jobs)"
   objective_completed: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, encore &a%remaining% &7pour finir &a%job_name%&7."
   # Même chose quand il n'en reste plus qu'un.

@@ -319,6 +319,16 @@ public class JobsMenu extends CustomMenuHolder {
         ItemBuilder itemBuilder = new ItemBuilder(plugin.getMenuManager().buildItemFromConfig(itemConfig, player, placeholders));
         List<String> lore = new ArrayList<>();
         addLines(lore, player, questLines("lore_top", List.of("", "&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»", "")), placeholders);
+        // Les lignes de niveau suivent le nom du métier sans ligne vide : la fiche doit tenir à l'écran
+        if (!lore.isEmpty() && lore.get(lore.size() - 1).replaceAll("§.", "").isBlank()) {
+            lore.remove(lore.size() - 1);
+        }
+        addLevelLines(lore, player, playerData, type, quests, placeholders);
+        // Métier de la semaine : étoile devant le nom, reflet sur l'icône, ligne et points multipliés
+        org.Cry_Legende.sHJobs.jobs.FeaturedJob featured = plugin.getJobManager().getFeaturedJob();
+        java.time.Instant now = java.time.Instant.now();
+        boolean isFeatured = featured.at(now) == type;
+        String prefix = isFeatured ? questText("featured_name_prefix", "&6★ ") : "";
 
         if (!allDone) {
             DailyJob quest = quests.get(currentIndex);
@@ -326,11 +336,11 @@ public class JobsMenu extends CustomMenuHolder {
             placeholders.put("%number%", String.valueOf(currentIndex + 1));
             placeholders.put("%job_name%", template.getDisplayName());
             placeholders.put("%job_exp_reward%", String.valueOf(quest.getRewardExp()));
-            placeholders.put("%job_points_reward%", String.valueOf(template.getRewardJobPoints()));
+            placeholders.put("%job_points_reward%", String.valueOf(featured.points(type, template.getRewardJobPoints(), now)));
             placeholders.put("%tier_multiplier%", formatMultiplier(quest.getScale()));
             placeholders.put("%tier_level%", String.valueOf(plugin.getJobManager().tierLevel(quest.getScale())));
             itemBuilder.setName(plugin.getMenuManager().applyPlaceholders(
-                questText("name", "&6&l%job_name% &8(&e%number%&7/&e%total%&8)"), player, placeholders));
+                prefix + questText("name", "&6&l%job_name% &8(&e%number%&7/&e%total%&8)"), player, placeholders));
 
             addLine(lore, player, questText("objectives_header", "&7&l« &f&lObjectifs &8&l»"), placeholders);
             String objectiveLine = questText("objective_line", "&8&l ▪ &7%obj_display_name% &8&l» %obj_progress%&7/&f%obj_total%");
@@ -344,6 +354,13 @@ public class JobsMenu extends CustomMenuHolder {
                 o.put("%obj_total%", String.valueOf(total));
                 addLine(lore, player, objectiveLine, o);
             }
+            List<String> sources = plugin.getQuestSources().of(template.getObjectives());
+            for (int i = 0; i < sources.size(); i++) {
+                Map<String, String> s = new HashMap<>(placeholders);
+                s.put("%source%", sources.get(i));
+                addLine(lore, player, i == 0 ? questText("source_first", "&8&l ▪ &7Où &8&l» &f%source%")
+                    : questText("source_next", "&8        &f%source%"), s);
+            }
             addLine(lore, player, "", placeholders);
             addLine(lore, player, questText("rewards_header", "&7&l« &a&lRécompenses &8&l»"), placeholders);
             addLines(lore, player, questLines("reward_lines",
@@ -351,10 +368,17 @@ public class JobsMenu extends CustomMenuHolder {
             if (quest.getScale() != 1.0) {
                 addLine(lore, player, questText("tier_line", "&8&l ▪ &7Bonus de palier &e×%tier_multiplier% &8(niveau %tier_level% et plus)"), placeholders);
             }
+            if (isFeatured) {
+                addFeaturedLine(lore, player, featured, placeholders);
+            }
             addLine(lore, player, "", placeholders);
         } else {
             itemBuilder.setName(plugin.getMenuManager().applyPlaceholders(
-                questText("name_all_done", "&a&l✔ %job_type_name% &2(Terminé)"), player, placeholders));
+                prefix + questText("name_all_done", "&a&l✔ %job_type_name% &2(Terminé)"), player, placeholders));
+        }
+        if (isFeatured && allDone) {
+            addFeaturedLine(lore, player, featured, placeholders);
+            addLine(lore, player, "", placeholders);
         }
 
         addLine(lore, player, questText("quests_header", "&7&l« &f&lQuêtes du jour &8&l»"), placeholders);
@@ -391,10 +415,97 @@ public class JobsMenu extends CustomMenuHolder {
             addLines(lore, player, questLines("footer_no_change", List.of("&8&o(( Une quête changée par jour et par métier. ))")), placeholders);
         }
         itemBuilder.setLore(lore);
-        if (allDone && itemConfig.getBoolean("completed_glowing", true)) {
+        if (isFeatured || (allDone && itemConfig.getBoolean("completed_glowing", true))) {
             itemBuilder.setGlowing(true);
         }
         return itemBuilder.build();
+    }
+
+    private void addFeaturedLine(List<String> lore, Player player, org.Cry_Legende.sHJobs.jobs.FeaturedJob featured,
+                                 Map<String, String> placeholders) {
+        Map<String, String> f = new HashMap<>(placeholders);
+        f.put("%multiplier%", formatMultiplier(featured.multiplier()));
+        addLine(lore, player, questText("featured_line", "&8&l ▪ &6★ Cette semaine &8&l» &6JobsPoints ×%multiplier%"), f);
+    }
+
+    /** Niveau dans le métier, quêtes à finir avant le suivant et ce que débloque le prochain niveau utile. */
+    private void addLevelLines(List<String> lore, Player player, PlayerData playerData, JobType type,
+                               List<DailyJob> quests, Map<String, String> placeholders) {
+        int level = playerData.getLevel(type);
+        Map<String, String> p = new HashMap<>(placeholders);
+        p.put("%level%", String.valueOf(level));
+        if (level >= type.getMaxLevel()) {
+            addLine(lore, player, questText("level_max", "&8&l ▪ &7Niveau &e%level% &8&l» &aMaximum atteint"), p);
+            addLine(lore, player, "", placeholders);
+            return;
+        }
+        List<Long> today = new ArrayList<>();
+        for (DailyJob job : quests) {
+            if (!job.isCompleted()) today.add(job.getRewardExp());
+        }
+        // XP d'une quête de plus : celle d'une quête d'aujourd'hui sans son palier, au palier du niveau actuel
+        long usual = Math.round(quests.get(quests.size() - 1).getTemplate().getRewardJobExp()
+            * plugin.getJobManager().tierMultiplier(type, level));
+        long missing = type.getExpForLevel(level + 1) - playerData.getCurrentLevelProgressExp(type);
+        long count = org.Cry_Legende.sHJobs.jobs.NextLevel.quests(missing, today, usual);
+        if (count >= 0) {
+            count = Math.max(1, count);
+            p.put("%next%", String.valueOf(level + 1));
+            p.put("%quests%", String.valueOf(count));
+            addLine(lore, player, count == 1
+                ? questText("level_line_one", "&8&l ▪ &7Niveau &e%level% &8&l» &7niveau &e%next% &7dans &e1 quête")
+                : questText("level_line", "&8&l ▪ &7Niveau &e%level% &8&l» &7niveau &e%next% &7dans &e%quests% quêtes"), p);
+        }
+        ConfigurationSection menuSection = plugin.getMenuConfig().getMenuConfiguration("main_jobs_menu");
+        int shown = Math.max(0, menuSection == null ? 1 : menuSection.getInt("quest_item.unlocks_shown", 1));
+        for (int next = level + 1; next <= Math.min(type.getMaxLevel(), level + 200) && shown > 0; next++) {
+            List<String> unlocks = unlocksAt(type, next);
+            if (unlocks.isEmpty()) continue;
+            for (int i = 0; i < Math.min(shown, unlocks.size()); i++) {
+                Map<String, String> u = new HashMap<>(p);
+                u.put("%unlock_level%", String.valueOf(next));
+                u.put("%unlock%", unlocks.get(i));
+                String line = i == 0 ? questText("unlock_first", "&8&l ▪ &7Au niveau &e%unlock_level% &8&l» &f%unlock%")
+                    : questText("unlock_next", "&8        &f%unlock%");
+                // Le reste est compté au bout de la dernière ligne nommée, sans ligne de plus
+                if (i == shown - 1 && unlocks.size() > shown) {
+                    u.put("%count%", String.valueOf(unlocks.size() - shown));
+                    line += questText("unlock_more", " &8(+%count%)");
+                }
+                addLine(lore, player, line, u);
+            }
+            break;
+        }
+        addLine(lore, player, "", placeholders);
+    }
+
+    /** Ce qu'un niveau de métier débloque : quêtes, palier, articles de la boutique, récompense de palier. */
+    private List<String> unlocksAt(JobType type, int level) {
+        List<String> unlocks = new ArrayList<>();
+        String own = "%shjobs_player_level_" + type.name().toLowerCase(java.util.Locale.ROOT) + "% >= " + level;
+        List<JobTemplate> opened = plugin.getJobManager().getAllJobTemplates().stream()
+            .filter(t -> t.getJobType() == type && t.getRequirement().map(r -> r.getCondition().equals(own)).orElse(false))
+            .toList();
+        if (opened.size() == 1) {
+            unlocks.add(questText("unlock_quest", "Quête %quest%")
+                .replace("%quest%", plugin.getConfigManager().plainText(opened.get(0).getDisplayName())));
+        } else if (opened.size() > 1) {
+            unlocks.add(questText("unlock_full_quests", "Quêtes complètes"));
+        }
+        double multiplier = plugin.getJobManager().tierMultiplier(type, level);
+        if (multiplier != plugin.getJobManager().tierMultiplier(type, level - 1)) {
+            unlocks.add(questText("unlock_tier", "Quêtes ×%multiplier%, plus d'XP").replace("%multiplier%", formatMultiplier(multiplier)));
+        }
+        Map<String, Integer> articles = new java.util.LinkedHashMap<>();
+        plugin.getShopManager().getAllShopItemTemplates().stream()
+            .filter(item -> item.getRequiredJobType().orElse(null) == type && item.getRequiredJobLevel() == level)
+            .sorted(java.util.Comparator.comparing(org.Cry_Legende.sHJobs.shop.ShopItem::getId))
+            .forEach(item -> articles.merge(plugin.getConfigManager().plainText(item.getDisplayName()), 1, Integer::sum));
+        articles.forEach((name, count) -> unlocks.add(count > 1 ? name + " (" + count + ")" : name));
+        if (!plugin.getJobManager().levelRewardsCrossed(type, level - 1, level).isEmpty()) {
+            unlocks.add(questText("unlock_reward", "Un bonus d'île de Jake"));
+        }
+        return unlocks;
     }
 
     /** Avancement d'une quête en % entier, arrondi en dessous ; 1 % dès le premier pas, 99 % tant qu'elle n'est pas finie. */

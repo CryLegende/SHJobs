@@ -45,6 +45,8 @@ public class JobManager {
     private volatile int changeWarningPercent = 30;
     // level_rewards : récompenses de palier, remplacées d'un coup au rechargement
     private volatile LevelRewards levelRewards = LevelRewards.EMPTY;
+    // Métier de la semaine, remplacé d'un coup au rechargement
+    private volatile FeaturedJob featuredJob = FeaturedJob.OFF;
 
     public JobManager(SHJobs plugin) {
         this.plugin = plugin;
@@ -56,6 +58,16 @@ public class JobManager {
     /** Copie non modifiable d'une liste d'identifiants (les cases vides restent null). */
     private static List<String> frozen(List<String> ids) {
         return Collections.unmodifiableList(new ArrayList<>(ids));
+    }
+
+    /** Métier de la semaine (general.featured_job). */
+    public FeaturedJob getFeaturedJob() {
+        return featuredJob;
+    }
+
+    /** Récompenses de palier entre deux niveaux. */
+    public List<LevelRewards.Reward> levelRewardsCrossed(JobType type, int before, int after) {
+        return levelRewards.crossed(type, before, after);
     }
 
     public PlacedBlocks getPlacedBlocks() {
@@ -118,6 +130,8 @@ public class JobManager {
             }
         }
         tierIgnoredJobs = Set.copyOf(ignored);
+        featuredJob = FeaturedJob.fromConfig(general == null ? null : general.getConfigurationSection("featured_job"),
+            plugin.getLogger()::warning);
         perPlayerDraw = general != null && general.getBoolean("per_player_draw", false);
         questsPerJob = general == null ? 1 : Math.max(1, Math.min(MAX_QUESTS_PER_JOB, general.getInt("quests_per_job", 1)));
         questChangesPerJob = general == null ? 0 : Math.max(0, general.getInt("quest_changes_per_job", 0));
@@ -624,6 +638,31 @@ public class JobManager {
         }
     }
 
+    /**
+     * Remplace une seule quête pas finie du joueur (commande du staff) par une autre du même métier, tirée comme les
+     * autres et différente. Les autres quêtes gardent leur progression, et le changement du jour du joueur n'est pas
+     * consommé. Résultat : CHANGED, NO_QUEST ou NOTHING_ELSE. Tirage par joueur seulement, thread principal.
+     */
+    public Change replaceQuest(PlayerData playerData, String templateId) {
+        synchronized (playerData) {
+            DailyJob old = playerData.getActiveDailyJobs().get(templateId);
+            if (!perPlayerDraw || old == null || old.isCompleted()) {
+                return new Change(ChangeResult.NO_QUEST, old, null);
+            }
+            Set<String> excluded = new HashSet<>();
+            excluded.add(old.getTemplate().getId());
+            excluded.add(old.getDrawnId());
+            DailyJob fresh = drawQuest(playerData, old.getTemplate().getJobType(), excluded);
+            if (fresh == null) {
+                return new Change(ChangeResult.NOTHING_ELSE, old, null);
+            }
+            DailyJob placed = fresh.placed(old.getOrder(), fresh.getDrawnId(), old.isChanged());
+            playerData.removeDailyJob(old.getTemplate().getId());
+            playerData.addOrUpdateDailyJob(placed);
+            return new Change(ChangeResult.CHANGED, old, placed);
+        }
+    }
+
     /** Changements déjà faits aujourd'hui dans un métier (quêtes reçues par un changement). */
     public static int changesUsed(List<DailyJob> quests) {
         int used = 0;
@@ -983,7 +1022,7 @@ public class JobManager {
             if (levelAfter != levelBefore) {
                 plugin.getPlayerCache().recordLevels(playerData);
             }
-            int points = template.getRewardJobPoints();
+            int points = featuredJob.points(type, template.getRewardJobPoints(), java.time.Instant.now());
             if (points > 0) {
                 playerData.addJobPoints(points);
             }

@@ -1,0 +1,70 @@
+# SHJobs - « Où trouver » des quêtes (menu /jobs, sous les objectifs de la quête en cours).
+# Une phrase par type d'objectif (BREAK, KILL, CRAFT, SMELT, FISH, BREW, SMITH, STRIP, HARVEST) puis par ressource
+# (nom du bloc, de l'objet, du monstre ou de la potion). Une ressource sans phrase n'affiche rien. Des phrases
+# identiques ne sont écrites qu'une fois. Gardez-les courtes (35 caractères environ). Rechargé par /shjobs reload.
+# Ce fichier n'est jamais complété tout seul : une quête sur une nouvelle ressource demande sa ligne ici.
+sources:
+  BREAK:
+    OAK_LOG: "Vos chênes (replantez-les)"
+    SPRUCE_LOG: "Pousses : /quetes, page 1"
+    BIRCH_LOG: "Pousses : /quetes, page 1"
+    DARK_OAK_LOG: "Pousses : /quetes page 4, par 4"
+    CRIMSON_STEM: "Boost Nether du générateur"
+    WARPED_STEM: "Boost Nether du générateur"
+    STONE: "Votre générateur à pierre"
+    COBBLESTONE: "Votre générateur à pierre"
+    COAL_ORE: "Votre générateur à pierre"
+    IRON_ORE: "Votre générateur à pierre"
+    GRANITE: "Générateur niveau 3 et plus"
+    NETHERRACK: "Boost Nether du générateur"
+    BLACKSTONE: "Boost Nether du générateur"
+    GILDED_BLACKSTONE: "Boost Nether du générateur"
+    END_STONE: "Boost End du générateur"
+    OBSIDIAN: "Boost End du générateur"
+    CRYING_OBSIDIAN: "Boost End du générateur"
+    WHEAT: "Graines et plants au /shop"
+    CARROTS: "Graines et plants au /shop"
+    POTATOES: "Graines et plants au /shop"
+    BEETROOTS: "Graines : /quetes, page 4"
+    NETHER_WART: "/shop, sur sable des âmes"
+    SUGAR_CANE: "Au /shop, à planter près de l'eau"
+    BAMBOO: "Au /shop, à planter"
+    MELON: "Tranche du /shop mise en graines"
+    PUMPKIN: "Citrouille du /shop en graines"
+  HARVEST:
+    SWEET_BERRIES: "Baies au /shop, à planter"
+  STRIP:
+    STRIPPED_OAK_LOG: "Hache sur des bûches posées"
+  KILL:
+    ZOMBIE: "La nuit dans le noir, ou spawner"
+    SKELETON: "La nuit dans le noir, ou spawner"
+    CREEPER: "La nuit dans le noir, ou spawner"
+    SPIDER: "La nuit dans le noir, ou spawner"
+    PIG: "Spawner : /quetes, page 1"
+    COW: "Spawner Mystère (/quetes, /jobs)"
+    CHICKEN: "Spawner Mystère (/quetes, /jobs)"
+    RABBIT: "Spawner Mystère (/quetes, /jobs)"
+  CRAFT:
+    BREAD: "Blé de vos champs ou du /shop"
+    STONE_BRICKS: "Pierre du four ou du /shop"
+    COAL_BLOCK: "Charbon miné ou du /shop"
+    CAKE: "Lait de vache, le reste au /shop"
+    PUMPKIN_PIE: "Citrouille, sucre, œuf : /shop"
+  SMELT:
+    CHARCOAL: "Des bûches dans un four"
+    STONE: "Pierre brute cuite au four"
+    IRON_INGOT: "Minerai de fer miné, au four"
+    COOKED_BEEF: "Viande du /shop, au four"
+    BAKED_POTATO: "Pommes de terre du /shop, au four"
+  BREW:
+    SWIFTNESS: "Verrues et blaze au /shop"
+    STRENGTH: "Verrues et blaze au /shop"
+  FISH:
+    COD: "Canne à pêche, à ciel ouvert"
+    SALMON: "Canne à pêche, à ciel ouvert"
+    PUFFERFISH: "Canne à pêche, à ciel ouvert"
+    TROPICAL_FISH: "Canne à pêche, à ciel ouvert"
+    NAME_TAG: "En grande eau, loin des bords"
+    LILY_PAD: "Canne à pêche, à ciel ouvert"
+  SMITH:
+    TRIM: "Modèle : boutique de /jobs"

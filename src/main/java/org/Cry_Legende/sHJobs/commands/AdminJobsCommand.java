@@ -37,7 +37,7 @@ public class AdminJobsCommand implements CommandExecutor {
 
     /** Sous-commandes d'administration dans l'ordre d'affichage de la ligne d'usage, avec les permissions qui les ouvrent. */
     private static final List<String> SUBCOMMANDS = List.of("reload", "list", "exp", "level", "points", "playerinfo",
-        "job", "shopitem", "resetdaily", "resetlimits", "customitem");
+        "job", "shopitem", "resetdaily", "replacequest", "resetlimits", "customitem");
 
     private final SHJobs plugin;
     private final JobsCommand jobsCommand;
@@ -60,6 +60,7 @@ public class AdminJobsCommand implements CommandExecutor {
             case "shopitem" -> List.of(PERM + "shop.changeitem");
             case "resetdaily" -> List.of(PERM + "resetdaily");
             case "resetlimits" -> List.of(PERM + "resetlimits");
+            case "replacequest" -> List.of(PERM + "replacequest");
             case "customitem" -> List.of(PERM + "customitem");
             default -> List.of();
         };
@@ -139,6 +140,10 @@ public class AdminJobsCommand implements CommandExecutor {
                 plugin.getMessages().sendMessage(sender, "admin.daily_reset_forced");
                 break;
 
+            case "replacequest":
+                handleReplaceQuest(sender, label, args);
+                break;
+
             case "resetlimits":
                 handleResetLimitsCommand(sender, label, args);
                 break;
@@ -210,6 +215,47 @@ public class AdminJobsCommand implements CommandExecutor {
                 }
             }
         }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+    }
+
+    // --- REPLACEQUEST Sub-command ---
+    /** /shjobs replacequest <joueur> <quête> : une seule quête impossible remplacée, les autres sont gardées. */
+    private void handleReplaceQuest(CommandSender sender, String label, String[] args) {
+        if (args.length != 3) {
+            plugin.getMessages().sendMessage(sender, "admin.replacequest.usage", "%label%", label);
+            return;
+        }
+        OfflinePlayer target = joueur(args[1]);
+        Player online = target.getPlayer();
+        if (online == null) {
+            plugin.getMessages().sendMessage(sender, "admin.replacequest.offline",
+                "%player%", target.getName() != null ? target.getName() : args[1]);
+            return;
+        }
+        org.Cry_Legende.sHJobs.data.PlayerCache cache = plugin.getPlayerCache();
+        PlayerData data = cache.getPlayerData(online.getUniqueId());
+        if (data == null || !cache.isPlayerDataFullyLoaded(online.getUniqueId())) {
+            plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", online.getName());
+            return;
+        }
+        String id = args[2].toLowerCase(Locale.ROOT);
+        org.Cry_Legende.sHJobs.jobs.JobManager.Change change = plugin.getJobManager().replaceQuest(data, id);
+        if (change.result() == org.Cry_Legende.sHJobs.jobs.JobManager.ChangeResult.NO_QUEST) {
+            plugin.getMessages().sendMessage(sender, "admin.replacequest.no_quest", "%player%", online.getName(), "%quest%", args[2]);
+            return;
+        }
+        if (change.after() == null) {
+            plugin.getMessages().sendMessage(sender, "admin.replacequest.nothing_else", "%player%", online.getName(), "%quest%", args[2]);
+            return;
+        }
+        JobTemplate after = change.after().getTemplate();
+        String newName = plugin.getConfigManager().plainText(after.getDisplayName());
+        plugin.getLogger().info("Daily job of " + online.getName() + " (" + online.getUniqueId() + ") replaced by " + sender.getName()
+            + ": " + id + " (" + Math.round(change.before().progressFraction() * 100) + " %) -> " + after.getId() + ".");
+        plugin.getMessages().sendMessage(sender, "admin.replacequest.success",
+            "%player%", online.getName(), "%quest%", id, "%new_quest%", after.getId());
+        plugin.getMessages().sendPlayerMessage(online, "jobs.quest_replaced",
+            "%job_type%", plugin.getConfigManager().plainText(after.getJobType().getDisplayName()), "%job_name%", newName);
+        plugin.getMenuManager().refreshJobsMenu(online);
     }
 
     /** Quêtes du jour d'un joueur connecté refaites tout de suite. Thread principal. */

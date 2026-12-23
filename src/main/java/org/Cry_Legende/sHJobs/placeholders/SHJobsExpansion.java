@@ -99,6 +99,22 @@ public class SHJobsExpansion extends PlaceholderExpansion {
             }
         }
 
+        // Métier de la semaine : le même pour tous (Jake, menus, hologrammes)
+        if (params.startsWith("featured_")) {
+            org.Cry_Legende.sHJobs.jobs.FeaturedJob featured = plugin.getJobManager().getFeaturedJob();
+            JobType type = featured.at(java.time.Instant.now());
+            if (params.equalsIgnoreCase("featured_job")) {
+                return type == null ? "" : org.Cry_Legende.sHJobs.config.Messages.plain(type.getDisplayName());
+            }
+            if (params.equalsIgnoreCase("featured_job_id")) {
+                return type == null ? "" : type.name().toLowerCase(java.util.Locale.ROOT);
+            }
+            if (params.equalsIgnoreCase("featured_multiplier")) {
+                return type == null ? "1" : new java.text.DecimalFormat("0.##",
+                    java.text.DecimalFormatSymbols.getInstance(java.util.Locale.FRANCE)).format(featured.multiplier());
+            }
+        }
+
         PlayerData playerData = plugin.getPlayerCache().getPlayerData(offlinePlayer.getUniqueId());
         if (playerData == null) {
             return plugin.getMessages().getMessage("papi.job_not_loaded", false);
