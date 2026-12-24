@@ -72,24 +72,6 @@ public interface StorageManager {
     CompletableFuture<OfflineChange> modifyOffline(UUID playerUUID, BooleanSupplier inMemory, boolean create, Predicate<PlayerData> change);
 
     /**
-     * Résultat de {@link #purgeUndatedDailyJobs()}.
-     *
-     * @param deleted    lignes supprimées
-     * @param sizeBefore taille du fichier SQLite avant, -1 pour une autre base
-     * @param sizeAfter  taille du fichier SQLite après (compacté si des lignes sont parties), -1 pour une autre base
-     */
-    record Purge(int deleted, long sizeBefore, long sizeAfter) {
-    }
-
-    /**
-     * Supprime les quêtes du jour enregistrées sans leur jour (versions d'avant la 1.7.1). À n'appeler qu'une fois la
-     * rotation en cours postérieure au premier jour noté : ces lignes sont alors d'une rotation passée, remplacées à la
-     * connexion du joueur. Rien à faire, et presque rien à lire, une fois passé. En SQLite, le fichier est compacté
-     * (VACUUM) quand des lignes sont parties.
-     */
-    CompletableFuture<Purge> purgeUndatedDailyJobs();
-
-    /**
      * Niveaux de tous les joueurs enregistrés, en une lecture de la table des métiers, hors du fil principal. Chaque
      * tableau est indexé par {@link JobType#ordinal()} ; un métier sans ligne vaut 1.
      */

@@ -57,11 +57,11 @@ public final class SqlStorage implements StorageManager {
     static final class DailyJobRow {
         Map<String, Integer> objectiveProgress;
         boolean completed;
-        // Multiplicateur de palier (absent des lignes écrites avant la 1.3 : null = 1)
+        // Multiplicateur de palier, absent quand il vaut 1
         Double scale;
-        // Jour de la rotation de la quête, AAAA-MM-JJ (absent des lignes écrites avant la 1.7.1 : null)
+        // Jour de la rotation de la quête, AAAA-MM-JJ
         String day;
-        // Tirage par joueur (2.2) : place dans le métier, quête tirée d'origine, changement fait par le joueur
+        // Tirage par joueur : place dans le métier, quête tirée d'origine, changement fait par le joueur
         Integer order;
         String drawn;
         Boolean changed;
@@ -409,7 +409,7 @@ public final class SqlStorage implements StorageManager {
             .placed(row.order == null ? 0 : row.order, row.drawn, Boolean.TRUE.equals(row.changed));
     }
 
-    /** Jour lu dans une ligne : null s'il est absent ou illisible (la quête est alors jugée sur son identifiant). */
+    /** Jour lu dans une ligne : null s'il est absent ou illisible (la quête est alors d'une rotation passée). */
     static LocalDate parseDay(String day) {
         if (day == null || day.isBlank()) {
             return null;
@@ -419,29 +419,6 @@ public final class SqlStorage implements StorageManager {
         } catch (DateTimeParseException e) {
             return null;
         }
-    }
-
-    // ------------------------------------------------------------------ quêtes sans jour
-
-    /**
-     * Lignes de quête sans jour : Gson n'écrit pas un champ null, une ligne datée contient toujours {@code "day":"…"}.
-     * Un objectif nommé {@code day} garderait la ligne (jamais l'inverse).
-     */
-    static final String UNDATED_DAILY_JOBS = "daily_job_json NOT LIKE '%\"day\":%'";
-
-    @Override
-    public CompletableFuture<Purge> purgeUndatedDailyJobs() {
-        return submit(c -> {
-            long before = sqliteFile != null ? sqliteFile.length() : -1;
-            int deleted;
-            try (Statement st = c.createStatement()) {
-                deleted = st.executeUpdate("DELETE FROM shjobs_player_daily_jobs WHERE " + UNDATED_DAILY_JOBS);
-                if (deleted > 0 && sqliteDialect) {
-                    st.execute("VACUUM");
-                }
-            }
-            return new Purge(deleted, before, sqliteFile != null ? sqliteFile.length() : -1);
-        });
     }
 
     // ------------------------------------------------------------------ table des niveaux

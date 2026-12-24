@@ -1,20 +1,16 @@
 package org.Cry_Legende.sHJobs.commands;
 
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.Cry_Legende.sHJobs.data.PlayerData;
-import org.Cry_Legende.sHJobs.gui.JobsMenu;
-import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.InventoryView;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.logging.Level; // Ajout pour le logging
+import java.util.function.Consumer;
 
+/** /jobs : menu des métiers ; /jobs shop : boutique. */
 public class JobsCommand implements CommandExecutor {
 
     private final SHJobs plugin;
@@ -25,102 +21,33 @@ public class JobsCommand implements CommandExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (!(sender instanceof Player)) {
+        if (!(sender instanceof Player player)) {
             plugin.getMessages().sendMessage(sender, "common.player_only");
             return true;
         }
-
-        Player player = (Player) sender;
-
-        if (args.length == 0) {
-            if (!player.hasPermission("shjobs.use")) {
-                plugin.getMessages().sendPlayerMessage(player, "common.no_permission");
-                return true;
-            }
-            openJobsMenuForPlayer(player);
-            return true;
+        boolean shop = args.length > 0 && args[0].equalsIgnoreCase("shop");
+        if (args.length > 0 && !shop) {
+            plugin.getMessages().sendPlayerMessage(player, "common.unknown_command_arg", "%command%",
+                player.hasPermission("shjobs.shop") ? "/" + label + " [shop]" : "/" + label);
+        } else if (!player.hasPermission(shop ? "shjobs.shop" : "shjobs.use")) {
+            plugin.getMessages().sendPlayerMessage(player, "common.no_permission");
+        } else {
+            whenLoaded(player, shop ? plugin.getMenuManager()::openShopMenu : plugin.getMenuManager()::openJobsMenu);
         }
-
-        if (args[0].equalsIgnoreCase("shop")) {
-            if (!player.hasPermission("shjobs.shop")) {
-                plugin.getMessages().sendPlayerMessage(player, "common.no_permission");
-                return true;
-            }
-            openShopMenuForPlayer(player);
-            return true;
-        }
-
-        plugin.getMessages().sendPlayerMessage(player, "common.unknown_command_arg", "%command%", "/" + label + " " + String.join(" ", args));
         return true;
     }
 
-    private void openJobsMenuForPlayer(Player player) {
-        PlayerData cachedData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        plugin.getLogger().fine("[JobsCommand] openJobsMenuForPlayer for " + player.getName() + ". CachedData is " + (cachedData == null ? "null" : "not null") + ". FullyLoaded: " + plugin.getPlayerCache().isPlayerDataFullyLoaded(player.getUniqueId()));
-
-        if (cachedData != null && plugin.getPlayerCache().isPlayerDataFullyLoaded(player.getUniqueId())) {
-            plugin.getLogger().fine("[JobsCommand] Opening JobsMenu with cached and fully loaded data for " + player.getName());
-            plugin.getMenuManager().openJobsMenu(player);
-        } else {
-            plugin.getLogger().fine("[JobsCommand] PlayerData not fully loaded for " + player.getName() + ". Initiating load or waiting.");
-            player.sendMessage(plugin.getMessages().getMessage("menu.loading_data", false));
-
-            plugin.getPlayerCache().loadPlayerData(player.getUniqueId()).thenAcceptAsync(playerData -> {
-                    plugin.getLogger().fine("[JobsCommand] Callback for loadPlayerData (JobsMenu) executed for " + player.getName() + ". PlayerData is " + (playerData == null ? "null" : "not null"));
-                    if (!player.isOnline()) {
-                        plugin.getLogger().fine("[JobsCommand] Player " + player.getName() + " logged off during data load (JobsMenu).");
-                        return;
-                    }
-                    if (playerData != null) {
-                        // markPlayerDataAsFullyLoaded est déjà appelé dans le callback de loadPlayerData
-                        plugin.getLogger().fine("[JobsCommand] PlayerData loaded successfully for " + player.getName() + ", opening JobsMenu.");
-                        plugin.getMenuManager().openJobsMenu(player);
-                    } else {
-                        plugin.getLogger().warning("[JobsCommand] PlayerData is NULL for " + player.getName() + " after load attempt (JobsMenu).");
-                        player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_menu", true));
-                    }
-                }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable))
-                .exceptionally(ex -> {
-                    plugin.getLogger().log(Level.SEVERE, "[JobsCommand] EXCEPTION in loadPlayerData callback (JobsMenu) for " + player.getName(), ex);
-                    if (player.isOnline()) {
-                        player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_critical", true));
-                    }
-                    return null;
-                });
+    /** Ouvre tout de suite, ou dès que les données du joueur sont lues (/jobs tapé juste après la connexion, ou lecture ratée). */
+    private void whenLoaded(Player player, Consumer<Player> open) {
+        if (plugin.getPlayerCache().getLoadedData(player.getUniqueId()) != null) {
+            open.accept(player);
+            return;
         }
-    }
-
-    private void openShopMenuForPlayer(Player player) {
-        PlayerData cachedData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        plugin.getLogger().fine("[JobsCommand] openShopMenuForPlayer for " + player.getName() + ". CachedData is " + (cachedData == null ? "null" : "not null") + ". FullyLoaded: " + plugin.getPlayerCache().isPlayerDataFullyLoaded(player.getUniqueId()));
-
-        if (cachedData != null && plugin.getPlayerCache().isPlayerDataFullyLoaded(player.getUniqueId())) {
-            plugin.getLogger().fine("[JobsCommand] Opening ShopMenu with cached and fully loaded data for " + player.getName());
-            plugin.getMenuManager().openShopMenu(player);
-        } else {
-            plugin.getLogger().fine("[JobsCommand] PlayerData not fully loaded for " + player.getName() + ". Initiating load or waiting (ShopMenu).");
-            player.sendMessage(plugin.getMessages().getMessage("menu.loading_data", false));
-            plugin.getPlayerCache().loadPlayerData(player.getUniqueId()).thenAcceptAsync(playerData -> {
-                    plugin.getLogger().fine("[JobsCommand] Callback for loadPlayerData (ShopMenu) executed for " + player.getName() + ". PlayerData is " + (playerData == null ? "null" : "not null"));
-                    if (!player.isOnline()) {
-                        plugin.getLogger().fine("[JobsCommand] Player " + player.getName() + " logged off during data load (ShopMenu).");
-                        return;
-                    }
-                    if (playerData != null) {
-                        plugin.getLogger().fine("[JobsCommand] PlayerData loaded successfully for " + player.getName() + ", opening ShopMenu.");
-                        plugin.getMenuManager().openShopMenu(player);
-                    } else {
-                        plugin.getLogger().warning("[JobsCommand] PlayerData is NULL for " + player.getName() + " after load attempt (ShopMenu).");
-                        player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_menu", true));
-                    }
-                }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable))
-                .exceptionally(ex -> {
-                    plugin.getLogger().log(Level.SEVERE, "[JobsCommand] EXCEPTION in loadPlayerData callback (ShopMenu) for " + player.getName(), ex);
-                    if (player.isOnline()) {
-                        player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_critical", true));
-                    }
-                    return null;
-                });
-        }
+        plugin.getMessages().sendPlayerMessage(player, "menu.loading_data");
+        plugin.getPlayerCache().loadPlayerData(player.getUniqueId()).thenAccept(data -> {
+            if (Bukkit.getPlayer(player.getUniqueId()) == player) {
+                open.accept(player); // toujours rien : le menu dit que les données n'ont pas pu être lues
+            }
+        });
     }
 }

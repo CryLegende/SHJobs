@@ -2,9 +2,11 @@ package org.Cry_Legende.sHJobs.placeholders;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.Cry_Legende.sHJobs.SHJobs;
+import org.Cry_Legende.sHJobs.config.Messages;
 import org.Cry_Legende.sHJobs.data.LevelTable;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.jobs.DailyJob;
+import org.Cry_Legende.sHJobs.jobs.FeaturedJob;
 import org.Cry_Legende.sHJobs.jobs.JobObjective;
 import org.Cry_Legende.sHJobs.jobs.JobTemplate;
 import org.Cry_Legende.sHJobs.jobs.JobType;
@@ -14,7 +16,11 @@ import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public class SHJobsExpansion extends PlaceholderExpansion {
@@ -101,21 +107,21 @@ public class SHJobsExpansion extends PlaceholderExpansion {
 
         // Métier de la semaine : le même pour tous (Jake, menus, hologrammes)
         if (params.startsWith("featured_")) {
-            org.Cry_Legende.sHJobs.jobs.FeaturedJob featured = plugin.getJobManager().getFeaturedJob();
-            JobType type = featured.at(java.time.Instant.now());
+            FeaturedJob featured = plugin.getJobManager().getFeaturedJob();
+            JobType type = featured.at(Instant.now());
             if (params.equalsIgnoreCase("featured_job")) {
-                return type == null ? "" : org.Cry_Legende.sHJobs.config.Messages.plain(type.getDisplayName());
+                return type == null ? "" : Messages.plain(type.getDisplayName());
             }
             if (params.equalsIgnoreCase("featured_job_id")) {
-                return type == null ? "" : type.name().toLowerCase(java.util.Locale.ROOT);
+                return type == null ? "" : type.name().toLowerCase(Locale.ROOT);
             }
             if (params.equalsIgnoreCase("featured_multiplier")) {
-                return type == null ? "1" : new java.text.DecimalFormat("0.##",
-                    java.text.DecimalFormatSymbols.getInstance(java.util.Locale.FRANCE)).format(featured.multiplier());
+                return type == null ? "1" : new DecimalFormat("0.##",
+                    DecimalFormatSymbols.getInstance(Locale.FRANCE)).format(featured.multiplier());
             }
         }
 
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(offlinePlayer.getUniqueId());
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(offlinePlayer.getUniqueId());
         if (playerData == null) {
             return plugin.getMessages().getMessage("papi.job_not_loaded", false);
         }

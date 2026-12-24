@@ -109,7 +109,7 @@ public class LeaderboardManager {
      * @param jobType    Le métier concerné.
      */
     public void updatePlayerRank(UUID playerUUID, JobType jobType) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(playerUUID);
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(playerUUID);
         if (playerData == null) {
             return; // Données non chargées, impossible de calculer.
         }

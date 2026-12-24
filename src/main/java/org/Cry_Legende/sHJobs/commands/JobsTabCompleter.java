@@ -1,12 +1,15 @@
 package org.Cry_Legende.sHJobs.commands;
 
 import org.Cry_Legende.sHJobs.SHJobs;
+import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.jobs.JobTemplate;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -149,9 +152,8 @@ public class JobsTabCompleter implements TabCompleter {
                     }
                     if (args.length == 2) return null; // Noms de joueurs
                     if (args.length == 3) {
-                        org.bukkit.entity.Player target = org.bukkit.Bukkit.getPlayerExact(args[1]);
-                        org.Cry_Legende.sHJobs.data.PlayerData data = target == null ? null
-                            : plugin.getPlayerCache().getPlayerData(target.getUniqueId());
+                        Player target = Bukkit.getPlayerExact(args[1]);
+                        PlayerData data = target == null ? null : plugin.getPlayerCache().getLoadedData(target.getUniqueId());
                         if (data != null) {
                             StringUtil.copyPartialMatches(args[2], data.getActiveDailyJobs().values().stream()
                                 .filter(job -> !job.isCompleted()).map(job -> job.getTemplate().getId())

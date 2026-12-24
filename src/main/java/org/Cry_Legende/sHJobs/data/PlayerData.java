@@ -6,7 +6,6 @@ import org.Cry_Legende.sHJobs.jobs.JobType;
 
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -149,20 +148,22 @@ public class PlayerData {
         dirty = true;
     }
 
+    /** Un total trop grand pour être compté s'arrête au maximum. */
     public synchronized void addJobPoints(long pointsToAdd) {
-        this.jobPoints += pointsToAdd;
-        if (this.jobPoints < 0) this.jobPoints = 0;
+        if (pointsToAdd <= 0) return;
+        long sum = jobPoints + pointsToAdd;
+        this.jobPoints = sum < jobPoints ? Long.MAX_VALUE : sum;
         dirty = true;
     }
 
+    /** Vrai si les points ont été pris ; faux, sans rien prendre, s'il n'y en a pas assez ou si le nombre est négatif. */
     public synchronized boolean removeJobPoints(long pointsToRemove) {
-        if (pointsToRemove < 0) return true;
-        if (this.jobPoints >= pointsToRemove) {
-            this.jobPoints -= pointsToRemove;
-            dirty = true;
-            return true;
+        if (pointsToRemove < 0 || jobPoints < pointsToRemove) {
+            return false;
         }
-        return false;
+        this.jobPoints -= pointsToRemove;
+        dirty = true;
+        return true;
     }
 
     /**
@@ -179,10 +180,6 @@ public class PlayerData {
             this.activeDailyJobs.putAll(jobs);
         }
         dirty = true;
-    }
-
-    public Optional<DailyJob> getDailyJobByTemplateId(String templateId) {
-        return Optional.ofNullable(this.activeDailyJobs.get(templateId));
     }
 
     public synchronized void addOrUpdateDailyJob(DailyJob job) {

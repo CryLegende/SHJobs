@@ -1,18 +1,11 @@
 package org.Cry_Legende.sHJobs.data;
 
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.Cry_Legende.sHJobs.gui.CustomMenuHolder; // Import pour instanceof
-import org.Cry_Legende.sHJobs.gui.JobsMenu;
-import org.Cry_Legende.sHJobs.gui.ShopMenu;
-import org.Cry_Legende.sHJobs.jobs.DailyJob;
+import org.Cry_Legende.sHJobs.jobs.JobManager;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.IllegalPluginAccessException;
-
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
@@ -30,21 +23,23 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
+/**
+ * Données des joueurs connectés, lues à leur connexion et écrites au fil du jeu. Un joueur dont la lecture a échoué n'a
+ * rien en mémoire : ses données en base restent intactes, et tout ce qui le concerne le traite comme un joueur hors ligne
+ * jusqu'à une lecture réussie (/jobs ou sa prochaine connexion).
+ */
 public class PlayerCache {
 
     private final SHJobs plugin;
-    private final Map<UUID, PlayerData> playerDataCache;
-    private final Map<UUID, Boolean> fullyLoadedData; // Pour suivre si les données initiales sont chargées
-    // Joueurs dont le chargement a échoué : leurs données temporaires ne sont jamais écrites (elles effaceraient les vraies)
-    private final Set<UUID> failedLoads = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, PlayerData> playerDataCache = new ConcurrentHashMap<>();
+    // Joueurs dont les données en mémoire sont celles de leur session : absents pendant la lecture de leur connexion
+    private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     // Les rappels des futures reviennent sur le fil principal
     private final Executor mainThread;
-    // Joueurs dont la lecture est en cours sur ce serveur (de la connexion à la mise en mémoire) : une modification
-    // hors ligne ne doit pas écrire leur ligne, elle attend leurs données en mémoire (voir modify)
-    private final Set<UUID> beingRead = ConcurrentHashMap.newKeySet();
-    // Lectures en cours : une seconde demande (/jobs tapé pendant la lecture de la connexion) reçoit la même. Une
-    // seconde lecture remplacerait en mémoire les données de la première, avec ce qui leur est arrivé entre-temps
-    // (modification en attente, récompense)
+    // Lectures en cours, de la demande à la mise en mémoire. Une seconde demande (/jobs tapé pendant la lecture de la
+    // connexion) reçoit la même : une seconde lecture remplacerait en mémoire les données de la première, avec ce qui leur
+    // est arrivé entre-temps. Une modification hors ligne ne doit pas écrire la ligne d'un joueur en cours de lecture, elle
+    // attend ses données en mémoire (voir modify)
     private final Map<UUID, CompletableFuture<PlayerData>> reads = new ConcurrentHashMap<>();
     // Modifications arrivées pendant la lecture d'un joueur, appliquées dès qu'il est en mémoire (fil principal)
     private final Map<UUID, List<Runnable>> pendingChanges = new HashMap<>();
@@ -60,188 +55,182 @@ public class PlayerCache {
 
     public PlayerCache(SHJobs plugin) {
         this.plugin = plugin;
-        // Accédées aussi depuis les fils de la base de données (rappels d'erreur) : tables concurrentes
-        this.playerDataCache = new ConcurrentHashMap<>();
-        this.fullyLoadedData = new ConcurrentHashMap<>();
         this.mainThread = runnable -> Bukkit.getScheduler().runTask(plugin, runnable);
     }
 
+    /** Données d'un joueur en mémoire, null s'il n'y est pas ou si la lecture de sa connexion n'est pas finie. */
+    public PlayerData getLoadedData(UUID playerUUID) {
+        return loaded.contains(playerUUID) ? playerDataCache.get(playerUUID) : null;
+    }
+
+    // ------------------------------------------------------------------ lecture
+
+    /**
+     * Données d'un joueur connecté, lues en base si elles ne sont pas en mémoire. Rend null si elles sont illisibles
+     * (erreur dans la console). Fil principal, comme les rappels.
+     */
     public CompletableFuture<PlayerData> loadPlayerData(UUID playerUUID) {
-        plugin.getLogger().fine("[PlayerCache] Request to load PlayerData for " + playerUUID);
-        if (playerDataCache.containsKey(playerUUID) && isPlayerDataFullyLoaded(playerUUID)) {
-            plugin.getLogger().fine("[PlayerCache] PlayerData for " + playerUUID + " already in cache and marked as fully loaded.");
-            return CompletableFuture.completedFuture(playerDataCache.get(playerUUID));
+        PlayerData ready = getLoadedData(playerUUID);
+        if (ready != null) {
+            return CompletableFuture.completedFuture(ready);
         }
         CompletableFuture<PlayerData> running = reads.get(playerUUID);
         if (running != null) {
             return running;
         }
-        // Marquer comme non chargé (ou en cours de chargement) si on relance le chargement
-        fullyLoadedData.put(playerUUID, false);
-
-        CompletableFuture<PlayerData> read = readPlayerData(playerUUID);
+        CompletableFuture<PlayerData> read = plugin.getStorageManager().loadPlayerData(playerUUID)
+            .thenApplyAsync(stored -> keep(playerUUID, stored == null ? newPlayer(playerUUID) : upToDate(stored)), mainThread)
+            .exceptionallyAsync(error -> readFailed(playerUUID, error), mainThread);
         reads.put(playerUUID, read);
-        read.whenComplete((data, error) -> reads.remove(playerUUID, read));
         return read;
     }
 
-    private CompletableFuture<PlayerData> readPlayerData(UUID playerUUID) {
-        return plugin.getStorageManager().loadPlayerData(playerUUID).thenApplyAsync(data -> {
-                boolean isNewData = false;
-                if (data == null) {
-                    plugin.getLogger().fine("[PlayerCache] No existing data for " + playerUUID + ", creating new PlayerData.");
-                    data = new PlayerData(playerUUID);
-                    isNewData = true;
-                }
-
-                if (isNewData) {
-                    plugin.getJobManager().assignDailyJobsToPlayer(data);
-                    data.markDirty();
-                } else {
-                    // Niveaux d'abord : les conditions des quêtes peuvent dépendre du niveau de métier
-                    plugin.getJobManager().catchUpLevels(data);
-                    // Une quête par case de la rotation (ou sa quête de remplacement), sinon quêtes d'une autre rotation
-                    boolean jobsOutOfSync = !plugin.getJobManager().isInSyncWithRotation(data);
-
-                    if (jobsOutOfSync) {
-                        plugin.getLogger().fine("[PlayerCache] Player " + playerUUID + " has jobs out of sync. Re-assigning.");
-                        plugin.getJobManager().assignDailyJobsToPlayer(data);
-                    } else {
-                        plugin.getJobManager().reviewRequirements(data);
-                    }
-                }
-
-                playerDataCache.put(playerUUID, data);
-                markPlayerDataAsFullyLoaded(playerUUID); // Marquer comme chargé APRÈS l'avoir mis en cache
-                levelTable.record(data); // niveaux rattrapés compris
-                beingRead.remove(playerUUID);
-                applyPendingChanges(playerUUID);
-                plugin.getLogger().fine("[PlayerCache] Player data for " + playerUUID + " processed. isNew: " + isNewData + ". Cache size: " + playerDataCache.size());
-                return data;
-            }, mainThread) // Pour que la mise en cache soit sur le thread principal
-            .exceptionallyAsync(ex -> {
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] EXCEPTION during loadPlayerData for " + playerUUID, ex);
-                fullyLoadedData.put(playerUUID, false); // Marquer comme non chargé en cas d'erreur
-                beingRead.remove(playerUUID);
-                List<Runnable> dropped = pendingChanges.remove(playerUUID);
-                if (dropped != null) {
-                    plugin.getLogger().severe("[PlayerCache] " + dropped.size() + " change(s) for " + playerUUID + " not applied: the player data could not be read.");
-                }
-                PlayerData existing = playerDataCache.get(playerUUID);
-                if (existing != null) {
-                    return existing; // Données déjà en mémoire : on les garde plutôt que des données vides
-                }
-                failedLoads.add(playerUUID); // Données temporaires : jamais sauvegardées
-                PlayerData tempData = new PlayerData(playerUUID); // Fournir des données temporaires pour éviter NPE
-                plugin.getJobManager().assignDailyJobsToPlayer(tempData); // Attribuer quand même les jobs par défaut
-                playerDataCache.put(playerUUID, tempData); // Mettre en cache les données temporaires
-                // Ne pas marquer comme "fullyLoaded" si c'est une donnée temporaire suite à une erreur.
-                // Ou alors, on le marque quand même pour éviter des boucles de chargement, mais on log l'erreur.
-                return tempData; // Retourner des données temporaires pour que le plugin ne crashe pas plus loin
-            }, mainThread);
+    private PlayerData newPlayer(UUID playerUUID) {
+        PlayerData data = new PlayerData(playerUUID);
+        plugin.getJobManager().assignDailyJobsToPlayer(data);
+        return data;
     }
 
-    public void markPlayerDataAsFullyLoaded(UUID uuid) {
-        failedLoads.remove(uuid);
-        fullyLoadedData.put(uuid, true);
-        plugin.getLogger().fine("[PlayerCache] PlayerData for " + uuid + " marked as fully loaded.");
+    private PlayerData upToDate(PlayerData data) {
+        JobManager jobs = plugin.getJobManager();
+        // Niveaux d'abord : les conditions des quêtes peuvent dépendre du niveau de métier
+        jobs.catchUpLevels(data);
+        // Une quête par case de la rotation (ou sa quête de remplacement), sinon quêtes d'une autre rotation
+        if (jobs.isInSyncWithRotation(data)) {
+            jobs.reviewRequirements(data);
+        } else {
+            jobs.assignDailyJobsToPlayer(data);
+        }
+        return data;
     }
 
-    public boolean isPlayerDataFullyLoaded(UUID uuid) {
-        return fullyLoadedData.getOrDefault(uuid, false);
+    /** Met en mémoire les données lues et leur applique ce qui les attendait ; le joueur a pu partir pendant la lecture. */
+    private PlayerData keep(UUID playerUUID, PlayerData data) {
+        playerDataCache.put(playerUUID, data);
+        loaded.add(playerUUID);
+        levelTable.record(data); // niveaux rattrapés compris
+        readDone(playerUUID);
+        unloadIfGone(playerUUID);
+        return data;
     }
 
+    private PlayerData readFailed(UUID playerUUID, Throwable error) {
+        plugin.getLogger().log(Level.SEVERE, "Data of player " + playerUUID + " could not be read.", error);
+        PlayerData previous = playerDataCache.get(playerUUID);
+        if (previous != null) {
+            // Revenu avant la fin de l'écriture de son départ : ses données d'avant sont encore là, et les plus récentes
+            previous.markDirty();
+            return keep(playerUUID, previous);
+        }
+        readDone(playerUUID);
+        return null;
+    }
 
-    public CompletableFuture<Void> savePlayerData(UUID playerUUID) {
+    private void readDone(UUID playerUUID) {
+        reads.remove(playerUUID);
+        List<Runnable> changes = pendingChanges.remove(playerUUID);
+        if (changes != null) {
+            changes.forEach(Runnable::run);
+        }
+    }
+
+    /** Charge un joueur qui se connecte, ou déjà connecté quand le plugin est chargé à chaud. */
+    public void loadOnJoin(Player player) {
+        UUID playerUUID = player.getUniqueId();
+        // Revenu tout de suite : ce qui reste en mémoire de sa session d'avant ne compte plus jusqu'à la relecture
+        loaded.remove(playerUUID);
+        loadPlayerData(playerUUID).thenAccept(data -> {
+            if (Bukkit.getPlayer(playerUUID) != player) {
+                return; // parti, ou reconnecté : sa nouvelle connexion a sa propre suite
+            }
+            if (data == null) {
+                plugin.getMessages().sendPlayerMessage(player, "common.player_data_load_error_critical");
+                return;
+            }
+            // Rangs calculés une fois les données en mémoire (à la connexion elles ne l'étaient pas encore)
+            for (JobType jobType : JobType.values()) {
+                plugin.getLeaderboardManager().updatePlayerRank(playerUUID, jobType);
+            }
+            // Total baissé depuis sa dernière visite : la quête déjà au-dessus du nouveau total se termine ici
+            plugin.getJobManager().rebindDailyJobs(data);
+            plugin.getJobManager().settleReachedGoals(player, data);
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.SEVERE, "Data of " + player.getName() + " read, but not fully set up.", error);
+            return null;
+        });
+    }
+
+    // ------------------------------------------------------------------ départ
+
+    /** Joueur qui part : écrit, puis sorti de la mémoire quand l'écriture est finie. */
+    public void saveAndUnload(UUID playerUUID) {
+        savePlayerData(playerUUID).whenCompleteAsync((done, error) -> unloadIfGone(playerUUID), mainThread);
+    }
+
+    private CompletableFuture<Void> savePlayerData(UUID playerUUID) {
         PlayerData data = playerDataCache.get(playerUUID);
         if (data == null) {
-            plugin.getLogger().warning("[PlayerCache] Attempted to save null player data for " + playerUUID + ". Skipping.");
-            return CompletableFuture.completedFuture(null);
-        }
-        if (failedLoads.contains(playerUUID)) {
-            plugin.getLogger().warning("[PlayerCache] Data of " + playerUUID + " could not be loaded from the database: not saved, to keep the stored data intact.");
-            return CompletableFuture.completedFuture(null);
+            return CompletableFuture.completedFuture(null); // jamais lu : rien à écrire
         }
         CompletableFuture<Void> saved;
         synchronized (saveOrder) {
             saved = plugin.getStorageManager().savePlayerData(copyForSave(data));
         }
-        return saved
-            .exceptionally(ex -> {
-                data.markDirty();
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Failed to save player data for " + playerUUID, ex);
-                return null;
-            });
-    }
-
-    public PlayerData getPlayerData(UUID playerUUID) {
-        return playerDataCache.get(playerUUID);
-    }
-
-    public void unloadPlayerData(UUID playerUUID) {
-        playerDataCache.remove(playerUUID);
-        beingRead.remove(playerUUID);
-        fullyLoadedData.remove(playerUUID); // Nettoyer le statut de chargement
-        failedLoads.remove(playerUUID);
-        if (plugin.getLeaderboardManager() != null) {
-            plugin.getLeaderboardManager().forgetPlayer(playerUUID); // Les rangs ne servent qu'aux joueurs chargés
-        }
-        plugin.getLogger().fine("[PlayerCache] Unloaded PlayerData for " + playerUUID + ". Cache size: " + playerDataCache.size());
-    }
-
-    public void assignNewDailyJobsToAll() {
-        plugin.getLogger().fine("[PlayerCache] Assigning new daily jobs to all cached players...");
-        for (PlayerData data : playerDataCache.values()) {
-            renewDailyJobs(data);
-        }
-        plugin.getLogger().info("[PlayerCache] Finished assigning new daily jobs and clearing purchases.");
+        return saved.exceptionally(error -> {
+            data.markDirty();
+            plugin.getLogger().log(Level.SEVERE, "Failed to save player data for " + playerUUID, error);
+            return null;
+        });
     }
 
     /**
-     * Quêtes de la rotation en cours données à neuf à ce joueur et achats du jour oubliés, comme à la rotation de
-     * minuit : message au joueur connecté et menu du plugin rouvert à jour. Thread principal.
+     * Joueur parti : ses données sortent de la mémoire. Modifiées depuis la copie de son départ (commande de points
+     * arrivée pendant l'écriture), elles sont d'abord réécrites. Rien s'il s'est reconnecté, ni pendant la lecture de
+     * sa connexion : la fin de cette lecture s'en charge (sinon une modification hors ligne passerait avant, puis
+     * serait écrasée par les données lues). Fil principal.
+     */
+    private void unloadIfGone(UUID playerUUID) {
+        if (Bukkit.getPlayer(playerUUID) != null || reads.containsKey(playerUUID)) {
+            return;
+        }
+        PlayerData data = getLoadedData(playerUUID);
+        if (data != null && data.isDirty()) {
+            savePlayerData(playerUUID);
+        }
+        loaded.remove(playerUUID);
+        playerDataCache.remove(playerUUID);
+        plugin.getLeaderboardManager().forgetPlayer(playerUUID); // Les rangs ne servent qu'aux joueurs chargés
+    }
+
+    // ------------------------------------------------------------------ rotation du jour
+
+    /** Quêtes de la nouvelle rotation données à tous les joueurs en mémoire. Fil principal. */
+    public void assignNewDailyJobsToAll() {
+        for (UUID playerUUID : loaded) {
+            PlayerData data = playerDataCache.get(playerUUID);
+            if (data == null) {
+                continue;
+            }
+            try {
+                renewDailyJobs(data);
+            } catch (RuntimeException e) {
+                // Un joueur en erreur ne prive pas les suivants de leurs quêtes
+                plugin.getLogger().log(Level.SEVERE, "New daily jobs of " + playerUUID + " not fully given.", e);
+            }
+        }
+    }
+
+    /**
+     * Quêtes de la rotation en cours données à neuf à ce joueur, comme à la rotation de minuit : message au joueur
+     * connecté et menu du plugin rouvert à jour. Fil principal.
      */
     public void renewDailyJobs(PlayerData data) {
         plugin.getJobManager().assignDailyJobsToPlayer(data);
-
         Player player = Bukkit.getPlayer(data.getPlayerUUID());
-        if (player != null && player.isOnline()) {
+        if (player != null) {
             plugin.getMessages().sendPlayerMessage(player, "general.daily_jobs_reset");
-            InventoryView openInv = player.getOpenInventory();
-            if (openInv.getTopInventory().getHolder(false) instanceof CustomMenuHolder) {
-                if (openInv.getTopInventory().getHolder(false) instanceof ShopMenu) {
-                    plugin.getMenuManager().refreshShopMenu(player);
-                } else if (openInv.getTopInventory().getHolder(false) instanceof JobsMenu) {
-                    plugin.getMenuManager().openJobsMenu(player);
-                }
-            }
-        }
-    }
-
-    /**
-     * Arrêt du plugin : tous les joueurs en mémoire écrits en une seule transaction, attendue au plus 15 s (le reste
-     * de l'arrêt du serveur ne doit pas attendre la base indéfiniment).
-     */
-    public void saveAllOnlinePlayersSync() {
-        stopPeriodicSave();
-        List<PlayerData> copies = new ArrayList<>();
-        CompletableFuture<Void> saved;
-        synchronized (saveOrder) {
-            for (Map.Entry<UUID, PlayerData> entry : playerDataCache.entrySet()) {
-                if (!failedLoads.contains(entry.getKey())) {
-                    copies.add(copyForSave(entry.getValue()));
-                }
-            }
-            if (copies.isEmpty()) {
-                return;
-            }
-            saved = plugin.getStorageManager().savePlayersData(copies);
-        }
-        try {
-            saved.get(15, TimeUnit.SECONDS);
-            plugin.getLogger().fine("[PlayerCache] " + copies.size() + " player(s) saved at shutdown.");
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Saving " + copies.size() + " player(s) at shutdown failed.", e);
+            plugin.getMenuManager().refreshJobsMenu(player);
+            plugin.getMenuManager().refreshShopMenu(player);
         }
     }
 
@@ -254,9 +243,10 @@ public class PlayerCache {
      */
     public void loadLevelTable() {
         long generation = levelTable.begin();
-        for (Map.Entry<UUID, PlayerData> entry : playerDataCache.entrySet()) {
-            if (isPlayerDataFullyLoaded(entry.getKey()) && !failedLoads.contains(entry.getKey())) {
-                levelTable.record(entry.getValue());
+        for (UUID playerUUID : loaded) {
+            PlayerData data = playerDataCache.get(playerUUID);
+            if (data != null) {
+                levelTable.record(data);
             }
         }
         new LevelTableLoader(levelTable, () -> plugin.getStorageManager().loadAllLevels(),
@@ -281,8 +271,8 @@ public class PlayerCache {
      * démarrage ne l'a pas rendu.
      */
     public int levelOf(UUID playerUUID, JobType type) {
-        PlayerData data = playerDataCache.get(playerUUID);
-        if (data != null && isPlayerDataFullyLoaded(playerUUID)) {
+        PlayerData data = getLoadedData(playerUUID);
+        if (data != null) {
             return data.getLevel(type);
         }
         int level = levelTable.level(playerUUID, type);
@@ -293,14 +283,9 @@ public class PlayerCache {
         return Math.max(LevelTable.STARTING_LEVEL, Math.min(level, plugin.getConfigManager().getMaxLevel(type)));
     }
 
-    /**
-     * Note dans la table les niveaux actuels d'un joueur en mémoire après un changement (quête finie, rechargement).
-     * Jamais les données de secours d'une lecture ratée.
-     */
+    /** Note dans la table les niveaux actuels d'un joueur en mémoire après un changement (quête finie, rechargement). */
     public void recordLevels(PlayerData data) {
-        if (!failedLoads.contains(data.getPlayerUUID())) {
-            levelTable.record(data);
-        }
+        levelTable.record(data);
     }
 
     // ------------------------------------------------------------------ écritures en cours de partie
@@ -331,9 +316,9 @@ public class PlayerCache {
         List<PlayerData> copies = new ArrayList<>();
         CompletableFuture<Void> saved;
         synchronized (saveOrder) {
-            for (Map.Entry<UUID, PlayerData> entry : playerDataCache.entrySet()) {
-                PlayerData data = entry.getValue();
-                if (!failedLoads.contains(entry.getKey()) && isPlayerDataFullyLoaded(entry.getKey()) && data.isDirty()) {
+            for (UUID playerUUID : loaded) {
+                PlayerData data = playerDataCache.get(playerUUID);
+                if (data != null && data.isDirty()) {
                     live.add(data);
                     copies.add(copyForSave(data));
                 }
@@ -348,7 +333,7 @@ public class PlayerCache {
             periodicSaveRunning.set(false);
             if (error != null) {
                 live.forEach(PlayerData::markDirty);
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Periodic save of " + copies.size() + " player(s) failed, retried at the next one.", error);
+                plugin.getLogger().log(Level.SEVERE, "Periodic save of " + copies.size() + " player(s) failed, retried at the next one.", error);
             }
         });
     }
@@ -370,8 +355,8 @@ public class PlayerCache {
      * points, pour qu'un arrêt brutal ne rende jamais des points déjà dépensés.
      */
     public void saveSoon(UUID playerUUID) {
-        PlayerData data = playerDataCache.get(playerUUID);
-        if (data != null && !failedLoads.contains(playerUUID) && isPlayerDataFullyLoaded(playerUUID)) {
+        PlayerData data = getLoadedData(playerUUID);
+        if (data != null) {
             saveSoon(playerUUID, data);
         }
     }
@@ -390,18 +375,40 @@ public class PlayerCache {
             quickSaves.remove(playerUUID);
             if (error != null) {
                 data.markDirty();
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Failed to save player data for " + playerUUID, error);
+                plugin.getLogger().log(Level.SEVERE, "Failed to save player data for " + playerUUID, error);
             } else if (data.isDirty() && playerDataCache.get(playerUUID) != data) {
                 saveSoon(playerUUID, data);
             }
         });
     }
 
+    /**
+     * Arrêt du plugin : tous les joueurs en mémoire écrits en une seule transaction, attendue au plus 15 s (le reste
+     * de l'arrêt du serveur ne doit pas attendre la base indéfiniment).
+     */
+    public void saveAllOnlinePlayersSync() {
+        stopPeriodicSave();
+        List<PlayerData> copies = new ArrayList<>();
+        CompletableFuture<Void> saved;
+        synchronized (saveOrder) {
+            playerDataCache.values().forEach(data -> copies.add(copyForSave(data)));
+            if (copies.isEmpty()) {
+                return;
+            }
+            saved = plugin.getStorageManager().savePlayersData(copies);
+        }
+        try {
+            saved.get(15, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.SEVERE, "Saving " + copies.size() + " player(s) at shutdown failed.", e);
+        }
+    }
+
     // ------------------------------------------------------------------ modifications par commande
 
     /** Vrai si le joueur est en mémoire sur ce serveur ou en train d'y être lu. */
     public boolean isInMemory(UUID playerUUID) {
-        return playerDataCache.containsKey(playerUUID) || beingRead.contains(playerUUID);
+        return playerDataCache.containsKey(playerUUID) || reads.containsKey(playerUUID);
     }
 
     /**
@@ -424,14 +431,8 @@ public class PlayerCache {
             Bukkit.getScheduler().runTask(plugin, () -> modify(playerUUID, create, change, done));
             return;
         }
-        if (failedLoads.contains(playerUUID)) {
-            // Données de secours en mémoire (lecture ratée) : jamais écrites, la modification serait perdue
-            plugin.getLogger().severe("[PlayerCache] Change for " + playerUUID + " refused: the player data could not be read.");
-            done.accept(new StorageManager.OfflineChange(StorageManager.OfflineResult.NO_DATA, null));
-            return;
-        }
-        PlayerData data = playerDataCache.get(playerUUID);
-        if (data != null && isPlayerDataFullyLoaded(playerUUID)) {
+        PlayerData data = getLoadedData(playerUUID);
+        if (data != null) {
             boolean changed = change.test(data);
             if (changed) {
                 levelTable.record(data);
@@ -447,7 +448,7 @@ public class PlayerCache {
         plugin.getStorageManager().modifyOffline(playerUUID, () -> isInMemory(playerUUID), create, change)
             .whenCompleteAsync((result, error) -> {
                 if (error != null) {
-                    plugin.getLogger().log(Level.SEVERE, "[PlayerCache] Change for offline player " + playerUUID + " failed.", error);
+                    plugin.getLogger().log(Level.SEVERE, "Change for offline player " + playerUUID + " failed.", error);
                     done.accept(new StorageManager.OfflineChange(StorageManager.OfflineResult.NO_DATA, null));
                 } else if (result.result() == StorageManager.OfflineResult.IN_MEMORY) {
                     modify(playerUUID, create, change, done); // arrivé entre-temps : ses données en mémoire
@@ -460,96 +461,5 @@ public class PlayerCache {
                     done.accept(result);
                 }
             }, mainThread);
-    }
-
-    private void applyPendingChanges(UUID playerUUID) {
-        List<Runnable> changes = pendingChanges.remove(playerUUID);
-        if (changes != null) {
-            changes.forEach(Runnable::run);
-        }
-    }
-
-    public void handlePlayerJoin(PlayerJoinEvent event) {
-        loadOnJoin(event.getPlayer());
-    }
-
-    /** Charge un joueur qui se connecte, ou déjà connecté quand le plugin est chargé à chaud. */
-    public void loadOnJoin(Player player) {
-        UUID playerUUID = player.getUniqueId();
-        plugin.getLogger().fine("[PlayerCache] Handling PlayerJoinEvent for " + player.getName() + " (" + playerUUID + ")");
-
-        // Marquer que les données ne sont pas encore (ou plus) complètement chargées
-        fullyLoadedData.put(playerUUID, false);
-        beingRead.add(playerUUID);
-
-        CompletableFuture<PlayerData> loading = loadPlayerData(playerUUID);
-        loading.thenAcceptAsync(playerData -> {
-                if (!player.isOnline()) { // Revérifier si le joueur est toujours en ligne
-                    plugin.getLogger().fine("[PlayerCache] Player " + player.getName() + " disconnected during data load on join.");
-                    unloadIfGone(playerUUID); // sauf s'il s'est reconnecté entre-temps
-                    return;
-                }
-                if (playerData == null) { // Devrait être tempData en cas d'erreur de loadPlayerData
-                    plugin.getLogger().severe("[PlayerCache] PlayerData is NULL for " + player.getName() + " after load on join. This indicates a critical load failure.");
-                    player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_critical", true));
-                    // On pourrait kicker le joueur ici si les données sont absolument nécessaires
-                    return;
-                }
-                // markPlayerDataAsFullyLoaded est déjà appelé dans loadPlayerData
-                // Rangs calculés une fois les données en mémoire (à la connexion elles ne l'étaient pas encore)
-                for (JobType jobType : JobType.values()) {
-                    plugin.getLeaderboardManager().updatePlayerRank(playerUUID, jobType);
-                }
-                // Total baissé depuis sa dernière visite : la quête déjà au-dessus du nouveau total se termine ici
-                if (isPlayerDataFullyLoaded(playerUUID)) {
-                    plugin.getJobManager().rebindDailyJobs(playerData);
-                    plugin.getJobManager().settleReachedGoals(player, playerData);
-                }
-                plugin.getLogger().fine("[PlayerCache] Player data processed for " + player.getName() + " on join. isPlayerDataFullyLoaded: " + isPlayerDataFullyLoaded(playerUUID));
-            }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable))
-            .exceptionally(ex -> { // Intercepter les exceptions du CompletableFuture lui-même
-                beingRead.remove(playerUUID);
-                plugin.getLogger().log(Level.SEVERE, "[PlayerCache] EXCEPTION in loadPlayerData callback chain for " + player.getName() + " on join", ex);
-                if (player.isOnline()) {
-                    player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_critical", true));
-                }
-                fullyLoadedData.put(playerUUID, false); // S'assurer que c'est marqué comme non chargé
-                return null;
-            });
-    }
-
-    public void handlePlayerQuit(PlayerQuitEvent event) {
-        Player player = event.getPlayer();
-        UUID playerUUID = player.getUniqueId();
-        plugin.getLogger().fine("[PlayerCache] Handling PlayerQuitEvent for " + player.getName() + " (" + playerUUID + ")");
-
-        savePlayerData(playerUUID) // Tenter de sauvegarder
-            .whenCompleteAsync((result, throwable) -> { // S'exécute après savePlayerData, que ce soit un succès ou une erreur
-                if (throwable != null) {
-                    plugin.getLogger().log(Level.SEVERE, "[PlayerCache] EXCEPTION during save for " + player.getName() + " on quit.", throwable);
-                } else {
-                    plugin.getLogger().fine("[PlayerCache] Player data save completed for " + player.getName() + " on quit.");
-                }
-                // Décharger dans tous les cas (réussi ou échec de la sauvegarde), sauf si le joueur s'est reconnecté
-                // entre-temps : les données en cache sont alors celles de sa nouvelle session
-                unloadIfGone(playerUUID);
-            }, mainThread); // Exécuter le whenComplete sur le thread principal
-    }
-
-    /**
-     * Joueur parti : ses données sortent de la mémoire. Modifiées depuis la copie de son départ (commande de points
-     * arrivée pendant l'écriture), elles sont d'abord réécrites. Rien s'il s'est reconnecté, ni pendant la lecture de
-     * sa connexion : la fin de cette lecture s'en charge (sinon une modification hors ligne passerait avant, puis
-     * serait écrasée par les données lues). Fil principal.
-     */
-    private void unloadIfGone(UUID playerUUID) {
-        if (Bukkit.getPlayer(playerUUID) != null || beingRead.contains(playerUUID)) {
-            return;
-        }
-        PlayerData data = playerDataCache.get(playerUUID);
-        if (data != null && data.isDirty() && isPlayerDataFullyLoaded(playerUUID)) {
-            savePlayerData(playerUUID);
-        }
-        unloadPlayerData(playerUUID);
     }
 }
