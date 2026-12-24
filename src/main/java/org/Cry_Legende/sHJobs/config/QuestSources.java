@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.config;
 
-import org.Cry_Legende.sHJobs.FichierConfig;
+import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobObjective;
 import org.bukkit.Material;

@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.items;
 
-import org.Cry_Legende.sHJobs.FusionYaml;
+import org.Cry_Legende.socle.FusionYaml;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;

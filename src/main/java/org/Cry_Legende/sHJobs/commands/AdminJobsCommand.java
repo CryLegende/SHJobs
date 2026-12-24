@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.commands;
 
-import org.Cry_Legende.sHJobs.Dons;
+import org.Cry_Legende.socle.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.Cry_Legende.sHJobs.jobs.JobTemplate;

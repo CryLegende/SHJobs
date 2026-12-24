@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.jobs;
 
-import org.Cry_Legende.sHJobs.NomsJeu;
+import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.Sound;

@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.shop;
 
-import org.Cry_Legende.sHJobs.NomsJeu;
+import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.bukkit.Bukkit;

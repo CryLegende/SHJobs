@@ -1,7 +1,7 @@
 package org.Cry_Legende.sHJobs.config;
 
-import org.Cry_Legende.sHJobs.FichierConfig;
-import org.Cry_Legende.sHJobs.NomsJeu;
+import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.jobs.ProgressMilestones;

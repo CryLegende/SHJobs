@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHJobs.gui;
 
-import org.Cry_Legende.sHJobs.NomsJeu;
+import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.config.MenuConfig;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;

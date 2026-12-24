@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHJobs;
 
+import org.Cry_Legende.socle.FusionYaml;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;

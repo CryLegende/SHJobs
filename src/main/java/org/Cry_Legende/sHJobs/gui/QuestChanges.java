@@ -16,6 +16,8 @@ import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.jobs.DailyJob;
 import org.Cry_Legende.sHJobs.jobs.JobManager;
 import org.Cry_Legende.sHJobs.jobs.JobType;
+import org.Cry_Legende.socle.DialogBlindness;
+import org.Cry_Legende.socle.ViaSupport;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
