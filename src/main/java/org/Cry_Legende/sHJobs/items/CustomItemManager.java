@@ -5,6 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,7 +18,7 @@ public class CustomItemManager {
 
     private static final String FILE_NAME = "custom_items.yml";
 
-    /** Objets du jeu : lus par la configuration de Bukkit (ancien et nouveau format), identiques s'ils sont similaires et de même quantité. */
+    /** Objets du jeu, lus par la configuration de Bukkit ; identiques s'ils sont similaires et de même quantité. */
     static final CustomItemsFile.Codec<ItemStack> ITEMS = new CustomItemsFile.Codec<>() {
         @Override
         public ItemStack read(ConfigurationSection items, String id) {
@@ -32,32 +33,26 @@ public class CustomItemManager {
 
     private final SHJobs plugin;
     private final File itemsFile;
-    private volatile CustomItemsFile.Loaded<ItemStack> content;
+    private volatile CustomItemsFile.Loaded<ItemStack> content = CustomItemsFile.Loaded.empty();
 
-    /** Lit le fichier au démarrage du plugin et fait passer ses entrées à l'ancien format au format actuel. */
+    /** Premier chargement : avec un fichier illisible, la boutique ne reprend rien. */
     public CustomItemManager(SHJobs plugin) {
         this.plugin = plugin;
         this.itemsFile = new File(plugin.getDataFolder(), FILE_NAME);
         if (!itemsFile.exists()) {
             plugin.saveResource(FILE_NAME, false);
         }
-        load(true);
+        try {
+            reload();
+        } catch (IOException e) {
+            plugin.getLogger().severe(e.getMessage() + ". Nothing can be sold back until " + FILE_NAME + " is fixed (/shjobs reload).");
+        }
     }
 
-    /** Relit le fichier (/shjobs reload) : les deux formats sont lus, rien n'est converti avant le prochain démarrage. */
-    public void loadItems() {
-        load(false);
-    }
-
-    private void load(boolean convert) {
-        CustomItemsFile.Loaded<ItemStack> loaded = CustomItemsFile.load(itemsFile, ITEMS, convert, plugin.getLogger());
+    /** Relit le fichier ; illisible, les objets déjà lus restent. */
+    public void reload() throws IOException {
+        CustomItemsFile.Loaded<ItemStack> loaded = CustomItemsFile.load(itemsFile, ITEMS, plugin.getLogger());
         this.content = loaded;
-        if (loaded.converted() > 0) {
-            plugin.getLogger().info(FILE_NAME + ": " + loaded.converted() + " item(s) converted to Paper's item format, each one read back identical.");
-        }
-        if (loaded.kept() != null) {
-            plugin.getLogger().warning(FILE_NAME + " left in the legacy item format, nothing written: " + loaded.kept() + ". The items are used as read.");
-        }
         plugin.getLogger().info("Loaded " + loaded.items().size() + " custom items from registry.");
     }
 
@@ -66,34 +61,24 @@ public class CustomItemManager {
         return content.items().keySet().stream().sorted().toList();
     }
 
-    /**
-     * Récupère une copie de l'item custom.
-     *
-     * @param id L'ID de l'item à récupérer.
-     * @return Un Optional contenant une copie de l'ItemStack, ou un Optional vide si non trouvé.
-     */
+    /** Copie d'un objet enregistré, vide s'il n'existe pas. */
     public Optional<ItemStack> getItem(String id) {
         return Optional.ofNullable(content.items().get(id)).map(ItemStack::clone);
     }
 
     /**
-     * Enregistre un ItemStack dans custom_items.yml (format actuel de Paper). Rien n'est écrit si un objet du fichier
-     * ne se relit pas identique.
+     * Enregistre un objet sous cet id. Le fichier est relu d'abord : ce qui y a été écrit à la main depuis le dernier
+     * chargement est gardé.
      *
-     * @param id   L'ID à assigner à l'item.
-     * @param item L'ItemStack à sauvegarder.
-     * @return true si la sauvegarde a réussi, false sinon.
+     * @return faux, avec la raison dans la console, si rien n'a été écrit
      */
     public boolean saveItem(String id, ItemStack item) {
-        if (id == null || id.isBlank() || item == null || item.getType().isAir()) {
+        try {
+            this.content = CustomItemsFile.save(itemsFile, CustomItemsFile.load(itemsFile, ITEMS, plugin.getLogger()), id, item.clone(), ITEMS);
+            return true;
+        } catch (IOException e) {
+            plugin.getLogger().warning("Custom item '" + id + "' not saved to " + FILE_NAME + ": " + e.getMessage() + ".");
             return false;
         }
-        CustomItemsFile.Loaded<ItemStack> saved = CustomItemsFile.save(itemsFile, content, id, item.clone(), ITEMS, plugin.getLogger());
-        if (saved.kept() != null) {
-            plugin.getLogger().warning("Custom item '" + id + "' not saved to " + FILE_NAME + ": " + saved.kept() + ".");
-            return false;
-        }
-        this.content = saved;
-        return true;
     }
 }

@@ -6,12 +6,14 @@ import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.command.CommandException;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class JobManager {
@@ -19,6 +21,9 @@ public class JobManager {
     private final SHJobs plugin;
     // Remplacée d'un coup au rechargement, jamais modifiée sur place : lue par les fils de région et PlaceholderAPI
     private volatile Map<String, JobTemplate> jobTemplates;
+    // Quêtes qui peuvent sortir au tirage, par métier, triées par identifiant : la rotation de minuit en tire
+    // general.quests_per_job par métier pour chaque joueur connecté
+    private volatile Map<JobType, List<JobTemplate>> drawableByJob = Map.of();
     // Remplacée en entier à la rotation et aux changements d'une case, jamais modifiée sur place (liste non modifiable,
     // cases vides = null) : lue par les fils de région (progression) et par PlaceholderAPI
     private volatile List<String> currentDailyJobTemplateIds;
@@ -74,10 +79,6 @@ public class JobManager {
         return placedBlocks;
     }
 
-    public boolean isOneJobPerType() {
-        return oneJobPerType;
-    }
-
     /** Multiplicateur de palier d'une quête du métier pour ce niveau (1 sous le premier palier ou pour un métier ignoré). */
     public double tierMultiplier(JobType jobType, int level) {
         if (tierIgnoredJobs.contains(jobType)) {
@@ -103,50 +104,39 @@ public class JobManager {
     }
 
     private void loadGeneralRules() {
-        ConfigurationSection general = plugin.getConfigManager().getRawConfig().getConfigurationSection("general");
-        oneJobPerType = general == null || general.getBoolean("one_job_per_type", true);
+        ConfigurationSection config = plugin.getConfigManager().getRawConfig();
+        oneJobPerType = config.getBoolean("general.one_job_per_type");
         List<double[]> tiers = new ArrayList<>();
-        if (general != null) {
-            for (Map<?, ?> raw : general.getMapList("level_tiers")) {
-                Object level = raw.get("level");
-                Object multiplier = raw.get("multiplier");
-                if (level instanceof Number l && multiplier instanceof Number m && l.intValue() > 0 && m.doubleValue() > 0) {
-                    tiers.add(new double[]{l.intValue(), m.doubleValue()});
-                } else {
-                    plugin.getLogger().warning("Invalid entry in general.level_tiers (level and multiplier expected): " + raw);
-                }
+        for (Map<?, ?> raw : config.getMapList("general.level_tiers")) {
+            Object level = raw.get("level");
+            Object multiplier = raw.get("multiplier");
+            if (level instanceof Number l && multiplier instanceof Number m && l.intValue() > 0 && m.doubleValue() > 0) {
+                tiers.add(new double[]{l.intValue(), m.doubleValue()});
+            } else {
+                plugin.getLogger().warning("Invalid entry in general.level_tiers (level and multiplier expected): " + raw);
             }
         }
         tiers.sort(Comparator.comparingDouble(t -> t[0]));
         levelTiers = List.copyOf(tiers);
         Set<JobType> ignored = EnumSet.noneOf(JobType.class);
-        if (general != null) {
-            for (String name : general.getStringList("level_tiers_ignored_jobs")) {
-                try {
-                    ignored.add(JobType.valueOf(name.trim().toUpperCase(Locale.ROOT)));
-                } catch (IllegalArgumentException e) {
-                    plugin.getLogger().warning("Unknown job in general.level_tiers_ignored_jobs: " + name);
-                }
-            }
+        for (String name : config.getStringList("general.level_tiers_ignored_jobs")) {
+            JobType.fromString(name.trim()).ifPresentOrElse(ignored::add,
+                () -> plugin.getLogger().warning("Unknown job in general.level_tiers_ignored_jobs: " + name));
         }
         tierIgnoredJobs = Set.copyOf(ignored);
-        featuredJob = FeaturedJob.fromConfig(general == null ? null : general.getConfigurationSection("featured_job"),
-            plugin.getLogger()::warning);
-        perPlayerDraw = general != null && general.getBoolean("per_player_draw", false);
-        questsPerJob = general == null ? 1 : Math.max(1, Math.min(MAX_QUESTS_PER_JOB, general.getInt("quests_per_job", 1)));
-        questChangesPerJob = general == null ? 0 : Math.max(0, general.getInt("quest_changes_per_job", 0));
-        sequentialQuests = general == null || general.getBoolean("sequential_quests", true);
-        changeWarningPercent = general == null ? 30 : Math.max(0, Math.min(100, general.getInt("quest_change_warning_percent", 30)));
+        featuredJob = FeaturedJob.fromConfig(config.getConfigurationSection("general.featured_job"), plugin.getLogger()::warning);
+        perPlayerDraw = config.getBoolean("general.per_player_draw");
+        questsPerJob = Math.max(1, Math.min(MAX_QUESTS_PER_JOB, config.getInt("general.quests_per_job")));
+        questChangesPerJob = Math.max(0, config.getInt("general.quest_changes_per_job"));
+        sequentialQuests = config.getBoolean("general.sequential_quests");
+        changeWarningPercent = Math.max(0, Math.min(100, config.getInt("general.quest_change_warning_percent")));
         if (perPlayerDraw && !oneJobPerType) {
             plugin.getLogger().warning("general.per_player_draw needs one_job_per_type: true; quests are drawn per job anyway.");
         }
-        boolean placedCount = general != null && general.getBoolean("placed_blocks_count", false);
-        placedBlocks.refresh(jobTemplates.values(), !placedCount);
+        placedBlocks.refresh(jobTemplates.values(), !config.getBoolean("general.placed_blocks_count"));
     }
 
-    /**
-     * Charge tous les modèles de jobs depuis le fichier de configuration.
-     */
+    /** Quêtes de job_templates et règles de general, relues au démarrage et à chaque /shjobs reload. */
     public void loadJobTemplates() {
         ConfigurationSection templatesSection = plugin.getConfigManager().getJobTemplatesSection();
         Map<String, JobTemplate> loaded = new LinkedHashMap<>();
@@ -162,6 +152,10 @@ public class JobManager {
             }
         }
         jobTemplates = Collections.unmodifiableMap(loaded);
+        Map<JobType, List<JobTemplate>> byJob = new EnumMap<>(JobType.class);
+        loaded.values().stream().filter(t -> t.getSelectionWeight() > 0).sorted(Comparator.comparing(JobTemplate::getId))
+            .forEach(t -> byJob.computeIfAbsent(t.getJobType(), type -> new ArrayList<>()).add(t));
+        drawableByJob = byJob;
         walkObjectives = jobTemplates.values().stream()
             .anyMatch(template -> template.getObjectives().stream().anyMatch(obj -> obj.getAction() == JobAction.WALK));
         checkRequirements();
@@ -215,15 +209,30 @@ public class JobManager {
             plugin.getMessages().sendLines(player, reward.message(), click, reward.hoverText(),
                 "%player%", playerName, "%job%", jobId, "%job_name%", jobName, "%level%", level);
             for (String command : reward.commands()) {
-                String line = command.replace("%player%", playerName).replace("%job%", jobId)
-                    .replace("%job_name%", plainJobName).replace("%level%", level).trim();
-                if (line.startsWith("/")) {
-                    line = line.substring(1);
-                }
-                if (!line.isEmpty()) {
-                    plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), line);
-                }
+                runConsole(command.replace("%player%", playerName).replace("%job%", jobId)
+                    .replace("%job_name%", plainJobName).replace("%level%", level), "level_rewards." + jobId + "." + level);
             }
+        }
+    }
+
+    /**
+     * Commande de récompense lancée par la console. Une commande en erreur, ou d'un plugin arrêté, est écrite dans la
+     * console sans couper les récompenses et les messages suivants.
+     */
+    private void runConsole(String command, String origin) {
+        String line = command.trim();
+        if (line.startsWith("/")) {
+            line = line.substring(1);
+        }
+        if (line.isEmpty()) {
+            return;
+        }
+        try {
+            if (!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), line)) {
+                plugin.getLogger().severe("Reward of " + origin + " not given, unknown command: " + line);
+            }
+        } catch (CommandException e) {
+            plugin.getLogger().log(Level.SEVERE, "Reward of " + origin + " not given, the command failed: " + line, e);
         }
     }
 
@@ -352,12 +361,11 @@ public class JobManager {
         return jobTemplates.values().stream().filter(t -> t.getSelectionWeight() > 0).collect(Collectors.toList());
     }
 
+    /** Quêtes d'un métier qui peuvent sortir au tirage, sauf {@code excluded}. */
     private List<JobTemplate> templatesOf(JobType type, Set<String> excluded) {
-        return jobTemplates.values().stream()
-            .filter(t -> t.getSelectionWeight() > 0)
-            .filter(t -> t.getJobType() == type && !excluded.contains(t.getId()))
-            .sorted(Comparator.comparing(JobTemplate::getId))
-            .collect(Collectors.toList());
+        List<JobTemplate> templates = new ArrayList<>(drawableByJob.getOrDefault(type, List.of()));
+        templates.removeIf(template -> excluded.contains(template.getId()));
+        return templates;
     }
 
     private JobTemplate selectWeightedRandom(List<JobTemplate> templates) {
@@ -400,11 +408,6 @@ public class JobManager {
         }
     }
 
-    /** Jour de la rotation en cours (null tant qu'aucune rotation n'est chargée). */
-    public LocalDate getRotationDay() {
-        return rotationDay;
-    }
-
     /**
      * Assigne les jobs journaliers actuels du serveur à un joueur spécifique.
      *
@@ -441,11 +444,6 @@ public class JobManager {
         return perPlayerDraw;
     }
 
-    /** Quêtes par métier et par jour : general.quests_per_job en tirage par joueur, une sinon. */
-    public int getQuestsPerJob() {
-        return perPlayerDraw ? questsPerJob : 1;
-    }
-
     /** Changements de quête gratuits par métier et par jour (tirage par joueur seulement). */
     public int getQuestChangesPerJob() {
         return perPlayerDraw ? questChangesPerJob : 0;
@@ -454,11 +452,6 @@ public class JobManager {
     /** Quêtes d'un métier l'une après l'autre (tirage par joueur et general.sequential_quests). */
     public boolean isSequential() {
         return perPlayerDraw && sequentialQuests;
-    }
-
-    /** Progression (en %) au-delà de laquelle changer la quête en cours demande une confirmation. */
-    public int getChangeWarningPercent() {
-        return changeWarningPercent;
     }
 
     /**
@@ -622,7 +615,7 @@ public class JobManager {
                 return new Change(ChangeResult.NEEDS_CONFIRMATION, current, null);
             }
             // Set.of refuse deux éléments égaux : la quête non remplacée a le même identifiant de modèle et de tirage
-            Set<String> excluded = new java.util.HashSet<>();
+            Set<String> excluded = new HashSet<>();
             excluded.add(current.getTemplate().getId());
             excluded.add(current.getDrawnId());
             DailyJob fresh = drawQuest(playerData, type, excluded);
@@ -787,9 +780,8 @@ public class JobManager {
      */
     public boolean isInSyncWithRotation(PlayerData playerData) {
         Map<String, DailyJob> held = playerData.getActiveDailyJobs();
-        LocalDate since = plugin.getDaysNotedSince();
         for (DailyJob job : held.values()) {
-            if (!RotationDay.isCurrent(job.getDay(), rotationDay, since)) {
+            if (!job.isOf(rotationDay)) {
                 return false;
             }
         }
@@ -1006,7 +998,8 @@ public class JobManager {
      */
     private void completeJob(Player player, PlayerData playerData, DailyJob dailyJob) {
         Reward reward = payRewards(playerData, dailyJob);
-        plugin.getServer().getScheduler().runTask(plugin, () -> announce(player, playerData, reward));
+        String playerName = player.getName();
+        plugin.getServer().getScheduler().runTask(plugin, () -> announce(playerName, playerData, reward));
     }
 
     private Reward payRewards(PlayerData playerData, DailyJob dailyJob) {
@@ -1029,7 +1022,7 @@ public class JobManager {
             int[] tally = dailyTally(playerData);
             int bonus = 0;
             int slots = 0;
-            int bonusPoints = plugin.getConfigManager().getRawConfig().getInt("general.all_daily_jobs_bonus_points", 0);
+            int bonusPoints = plugin.getConfigManager().getRawConfig().getInt("general.all_daily_jobs_bonus_points");
             if (bonusPoints > 0) {
                 slots = perPlayerDraw ? playerData.getActiveDailyJobs().size()
                     : (int) currentDailyJobTemplateIds.stream().filter(Objects::nonNull).count();
@@ -1063,21 +1056,22 @@ public class JobManager {
      * Annonce d'une quête finie, sur le fil principal : titre du bloc (jobs.job_completed, avec le compte des quêtes du
      * jour), lignes de gain (rewards.*), commandes et message de la quête, son, puis le bonus des quêtes du jour.
      * Les gains sont déjà dans les données du joueur ; s'il s'est déconnecté entre-temps, seules les lignes de
-     * SHLogs et son rang sont mis à jour.
+     * SHLogs et son rang sont mis à jour. S'il est déjà revenu, tout va à sa nouvelle connexion.
      */
-    private void announce(Player player, PlayerData playerData, Reward reward) {
+    private void announce(String playerName, PlayerData playerData, Reward reward) {
         JobTemplate template = reward.job().getTemplate();
         JobType type = template.getJobType();
         ConfigManager config = plugin.getConfigManager();
-        logLevelUps(player, type, reward.levelBefore(), reward.levelAfter());
+        logLevelUps(playerName, type, reward.levelBefore(), reward.levelAfter());
         plugin.getLeaderboardManager().updatePlayerRank(playerData.getPlayerUUID(), type);
-        if (!player.isOnline()) {
+        Player player = plugin.getServer().getPlayer(playerData.getPlayerUUID());
+        if (player == null) {
             if (!template.getRewardCommands().isEmpty()) {
-                plugin.getLogger().info("Commands of job " + template.getId() + " not run: " + player.getName() + " left before the reward.");
+                plugin.getLogger().info("Commands of job " + template.getId() + " not run: " + playerName + " left before the reward.");
             }
             List<LevelRewards.Reward> missed = levelRewards.crossed(type, reward.levelBefore(), reward.levelAfter());
             if (!missed.isEmpty()) {
-                plugin.getLogger().info("Level rewards of " + player.getName() + " not given (" + type + " level "
+                plugin.getLogger().info("Level rewards of " + playerName + " not given (" + type + " level "
                     + missed.stream().map(r -> String.valueOf(r.level())).collect(Collectors.joining(", "))
                     + "): left before the reward.");
             }
@@ -1106,11 +1100,9 @@ public class JobManager {
                 "%amount%", String.valueOf(reward.points()));
         }
 
-        String playerName = player.getName();
         for (String command : template.getRewardCommands()) {
-            String processedCommand = command.replace("%player%", playerName)
-                .replace("%job_name%", template.getDisplayName());
-            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), processedCommand);
+            runConsole(command.replace("%player%", playerName).replace("%job_name%", template.getDisplayName()),
+                "job_templates." + template.getId());
         }
         if (template.getRewardMessageOnComplete() != null && !template.getRewardMessageOnComplete().isEmpty()) {
             String message = template.getRewardMessageOnComplete()
@@ -1258,11 +1250,10 @@ public class JobManager {
     /**
      * Écrit une ligne dans SHLogs par niveau gagné grâce à l'XP d'une quête terminée.
      */
-    private void logLevelUps(Player player, JobType jobType, int levelBefore, int levelAfter) {
+    private void logLevelUps(String playerName, JobType jobType, int levelBefore, int levelAfter) {
         for (int level = levelBefore + 1; level <= levelAfter; level++) {
-            plugin.getConfigManager().writeLog("level_up", "niveaux",
-                "%player% -> monte au niveau %level% (%job%)",
-                "%player%", player.getName(),
+            plugin.getConfigManager().writeLog("level_up",
+                "%player%", playerName,
                 "%level%", String.valueOf(level),
                 "%job%", plugin.getConfigManager().plainText(jobType.getDisplayName()));
         }

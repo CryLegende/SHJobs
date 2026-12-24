@@ -20,14 +20,13 @@ import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Conversion de custom_items.yml, sans serveur : un objet de test tient le rôle d'ItemStack. Comme lui, il se relit
- * de l'ancien format (type, amount) et s'écrit au format actuel (schema_version, id, count) ; un objet de type LOSSY
- * perd une donnée en s'écrivant, comme un objet que Paper ne saurait pas réécrire à l'identique.
+ * Lecture et enregistrement de custom_items.yml, sans serveur : un objet de test tient le rôle d'ItemStack. Comme lui, il
+ * s'écrit au format actuel et se relit aussi d'un format plus ancien ; un objet de type LOSSY perd une donnée en
+ * s'écrivant, comme un objet que Paper ne saurait pas réécrire à l'identique.
  */
 class CustomItemsFileTest {
 
@@ -39,7 +38,6 @@ class CustomItemsFileTest {
         @Override
         public Map<String, Object> serialize() {
             Map<String, Object> out = new LinkedHashMap<>();
-            out.put("DataVersion", 4790);
             out.put("id", type);
             out.put("count", amount);
             if (name != null) {
@@ -85,23 +83,27 @@ class CustomItemsFileTest {
         }
     };
 
-    private static final String LEGACY = """
+    private static final FakeItem EGG = new FakeItem("DRAGON_EGG", 2, "Œuf", false);
+
+    private static final String ITEMS = """
+        # Objets repris par la boutique.
         items:
           hopper:
             ==: FakeItem
-            v: 3578
-            type: HOPPER
+            id: HOPPER
+            count: 1
+            schema_version: 1
           redstone_3:
             ==: FakeItem
-            v: 3578
             type: REDSTONE
             amount: 3
           cle:
             ==: FakeItem
-            v: 3578
-            type: TRIPWIRE_HOOK
+            id: TRIPWIRE_HOOK
+            count: 1
             name: Clé Ordinaire
             glint: true
+            schema_version: 1
         """;
 
     @TempDir
@@ -125,146 +127,64 @@ class CustomItemsFileTest {
         }
     }
 
-    @Test
-    void ancienFormatConvertiEtRelu() throws IOException {
-        File file = file(LEGACY);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(3, loaded.converted());
-        assertNull(loaded.kept());
-        String written = Files.readString(file.toPath());
-        assertTrue(CustomItemsFile.rawEntries(written).legacy().isEmpty(), written);
-        assertTrue(written.contains("schema_version: 1") && !written.contains("v: 3578"), written);
-        assertTrue(written.startsWith("# Objets repris par la boutique"), "en-tête décrivant le format");
-        assertEquals(List.of("custom_items.yml"), folderContents(), "aucun fichier temporaire ni copie laissés");
-
-        // Relu depuis le fichier écrit : mêmes objets (quantité comprise), même ordre
-        CustomItemsFile.Loaded<FakeItem> again = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(0, again.converted());
-        assertEquals(List.of("hopper", "redstone_3", "cle"), List.copyOf(again.items().keySet()));
-        assertEquals(new FakeItem("REDSTONE", 3, null, false), again.items().get("redstone_3"));
-        assertEquals(new FakeItem("TRIPWIRE_HOOK", 1, "Clé Ordinaire", true), again.items().get("cle"));
-        assertEquals(loaded.items(), again.items());
-        assertEquals(written, Files.readString(file.toPath()), "déjà converti : rien de réécrit");
+    private void refused(String text, String why) throws IOException {
+        File file = file(text);
+        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, LOG);
+        IOException refused = assertThrows(IOException.class, () -> CustomItemsFile.save(file, loaded, "oeuf", EGG, CODEC));
+        assertTrue(refused.getMessage().contains(why), refused.getMessage());
+        assertEquals(text, Files.readString(file.toPath()), "rien d'écrit");
+        assertEquals(List.of("custom_items.yml"), folderContents());
     }
 
     @Test
-    void unObjetQuiChangeRienEcrit() throws IOException {
-        String text = LEGACY + """
+    void lecture() throws IOException {
+        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file(ITEMS), CODEC, LOG);
+        assertEquals(List.of("hopper", "redstone_3", "cle"), List.copyOf(loaded.items().keySet()));
+        assertEquals(new FakeItem("REDSTONE", 3, null, false), loaded.items().get("redstone_3"));
+        assertEquals(new FakeItem("TRIPWIRE_HOOK", 1, "Clé Ordinaire", true), loaded.items().get("cle"));
+        assertTrue(loaded.unreadable().isEmpty());
+    }
+
+    @Test
+    void enregistrement() throws IOException {
+        File file = file(ITEMS);
+        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, LOG);
+        CustomItemsFile.Loaded<FakeItem> saved = CustomItemsFile.save(file, loaded, "oeuf", EGG, CODEC);
+        assertEquals(EGG, saved.items().get("oeuf"));
+        CustomItemsFile.Loaded<FakeItem> again = CustomItemsFile.load(file, CODEC, LOG);
+        assertEquals(saved.items(), again.items());
+        loaded.items().forEach((id, item) -> assertEquals(item, again.items().get(id)));
+        assertTrue(Files.readString(file.toPath()).startsWith("# Objets repris par la boutique."), "en-tête gardé");
+        assertEquals(List.of("custom_items.yml"), folderContents(), "aucun fichier temporaire laissé");
+    }
+
+    @Test
+    void enregistrementRefuseSiUnAutreObjetChangerait() throws IOException {
+        refused(ITEMS + """
               perdu:
                 ==: FakeItem
-                v: 3578
-                type: LOSSY
+                id: LOSSY
+                count: 1
                 glint: true
-            """;
-        File file = file(text);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(0, loaded.converted());
-        assertNotNull(loaded.kept());
-        assertTrue(loaded.kept().contains("'perdu'"), loaded.kept());
-        assertEquals(text, Files.readString(file.toPath()), "ancien fichier gardé tel quel");
-        assertEquals(List.of("custom_items.yml"), folderContents());
-        // Le plugin tourne sur les objets lus comme avant
-        assertEquals(new FakeItem("LOSSY", 1, null, true), loaded.items().get("perdu"));
-        assertEquals(4, loaded.items().size());
+                schema_version: 1
+            """, "'perdu'");
     }
 
     @Test
-    void uneEntreeIllisibleRienEcrit() throws IOException {
-        String text = LEGACY + "  casse: 5\n";
-        File file = file(text);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(0, loaded.converted());
-        assertTrue(loaded.kept().contains("'casse'"), loaded.kept());
-        assertEquals(List.of("casse"), loaded.unreadable());
-        assertEquals(text, Files.readString(file.toPath()));
-        assertEquals(3, loaded.items().size());
-    }
-
-    @Test
-    void uneEntreeRetireeParBukkitRienEcrit() throws IOException {
+    void enregistrementRefuseSiUneEntreeSeraitPerdue() throws IOException {
+        refused(ITEMS + "  casse: 5\n", "'casse'");
         // La configuration de Bukkit ne garde pas la clé d'un objet qu'elle n'a pas su relire : sans la lecture du
-        // texte brut, l'entrée disparaîtrait du fichier converti
-        String text = LEGACY + """
+        // texte brut, l'entrée disparaîtrait du fichier écrit
+        refused(ITEMS + """
               disparue:
                 ==: BrokenItem
-                v: 3578
-            """;
-        File file = file(text);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(0, loaded.converted());
-        assertEquals(List.of("disparue"), loaded.unreadable());
-        assertTrue(loaded.kept().contains("'disparue'"), loaded.kept());
-        assertEquals(text, Files.readString(file.toPath()));
-        CustomItemsFile.Loaded<FakeItem> saved = CustomItemsFile.save(file, loaded, "oeuf", new FakeItem("DRAGON_EGG", 1, null, false), CODEC, LOG);
-        assertTrue(saved.kept().contains("'disparue'"), saved.kept());
-        assertEquals(text, Files.readString(file.toPath()), "enregistrement refusé : l'entrée serait perdue");
+            """, "'disparue'");
     }
 
     @Test
-    void entreeAncienneAjouteeEnsuiteConvertieAuDemarrageSuivant() throws IOException {
-        File file = file(LEGACY);
-        CustomItemsFile.load(file, CODEC, true, LOG);
-        String converted = Files.readString(file.toPath());
-        Files.writeString(file.toPath(), converted + """
-              ajout:
-                ==: FakeItem
-                v: 3578
-                type: DRAGON_EGG
-            """);
-
-        // /shjobs reload : lue, pas convertie
-        CustomItemsFile.Loaded<FakeItem> reload = CustomItemsFile.load(file, CODEC, false, LOG);
-        assertEquals(new FakeItem("DRAGON_EGG", 1, null, false), reload.items().get("ajout"));
-        assertEquals(List.of("ajout"), CustomItemsFile.rawEntries(Files.readString(file.toPath())).legacy());
-
-        // Démarrage suivant : convertie, les autres inchangées
-        CustomItemsFile.Loaded<FakeItem> start = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(1, start.converted());
-        String written = Files.readString(file.toPath());
-        assertTrue(CustomItemsFile.rawEntries(written).legacy().isEmpty());
-        assertTrue(written.startsWith(converted), "entrées déjà converties réécrites à l'identique");
-        assertEquals(4, start.items().size());
-        assertEquals(new FakeItem("DRAGON_EGG", 1, null, false), start.items().get("ajout"));
-    }
-
-    @Test
-    void enregistrementAuFormatActuel() throws IOException {
-        File file = file(LEGACY);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        FakeItem egg = new FakeItem("DRAGON_EGG", 2, "Œuf", false);
-        CustomItemsFile.Loaded<FakeItem> saved = CustomItemsFile.save(file, loaded, "oeuf", egg, CODEC, LOG);
-        assertNull(saved.kept());
-        assertEquals(egg, saved.items().get("oeuf"));
-        CustomItemsFile.Loaded<FakeItem> again = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertEquals(0, again.converted());
-        assertEquals(saved.items(), again.items());
-        assertEquals(List.of("custom_items.yml"), folderContents());
-    }
-
-    @Test
-    void enregistrementRefuseSiUnObjetChangerait() throws IOException {
-        String text = LEGACY + """
-              perdu:
-                ==: FakeItem
-                v: 3578
-                type: LOSSY
-                glint: true
-            """;
-        File file = file(text);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        CustomItemsFile.Loaded<FakeItem> saved = CustomItemsFile.save(file, loaded, "oeuf", new FakeItem("DRAGON_EGG", 1, null, false), CODEC, LOG);
-        assertNotNull(saved.kept());
-        assertTrue(saved.kept().contains("'perdu'"), saved.kept());
-        assertEquals(text, Files.readString(file.toPath()));
-        assertEquals(loaded.items(), saved.items());
-    }
-
-    @Test
-    void yamlInvalideRienLuRienEcrit() throws IOException {
-        String text = "items:\n  hopper: [\n";
-        File file = file(text);
-        CustomItemsFile.Loaded<FakeItem> loaded = CustomItemsFile.load(file, CODEC, true, LOG);
-        assertTrue(loaded.items().isEmpty());
-        assertEquals(text, Files.readString(file.toPath()));
+    void yamlInvalide() throws IOException {
+        File file = file("items:\n  hopper: \"ouvert\n");
+        IOException invalid = assertThrows(IOException.class, () -> CustomItemsFile.load(file, CODEC, LOG));
+        assertTrue(invalid.getMessage().contains("custom_items.yml, ligne 2"), invalid.getMessage());
     }
 }

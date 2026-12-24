@@ -2,10 +2,11 @@ package org.Cry_Legende.sHJobs.commands;
 
 import org.Cry_Legende.socle.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
-import org.Cry_Legende.sHJobs.gui.ShopMenu;
-import org.Cry_Legende.sHJobs.jobs.JobTemplate;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.data.StorageManager;
+import org.Cry_Legende.sHJobs.jobs.DailyJob;
+import org.Cry_Legende.sHJobs.jobs.JobManager;
+import org.Cry_Legende.sHJobs.jobs.JobTemplate;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
@@ -25,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 /**
@@ -135,8 +137,7 @@ public class AdminJobsCommand implements CommandExecutor {
                     handleResetDailyPlayer(sender, label, args);
                     break;
                 }
-                plugin.getJobManager().selectNewDailyJobs(plugin.getLastResetDate());
-                plugin.getShopManager().selectNewDailyShopItems();
+                plugin.rotate(plugin.getLastResetDate());
                 plugin.getMessages().sendMessage(sender, "admin.daily_reset_forced");
                 break;
 
@@ -174,8 +175,8 @@ public class AdminJobsCommand implements CommandExecutor {
     // --- RESETDAILY <joueur> Sub-command ---
     /**
      * /shjobs resetdaily <joueur|uuid> : les quêtes du jour de ce seul joueur refaites à neuf sur la rotation en cours
-     * et ses achats du jour oubliés, comme à la rotation de minuit. Connecté : tout de suite, avec le message de la
-     * rotation. Hors ligne : ses quêtes enregistrées sont retirées, il reçoit celles du jour à sa connexion.
+     * (ses achats du jour restent comptés : resetlimits). Connecté : tout de suite, avec le message de la rotation. Hors
+     * ligne : ses quêtes enregistrées sont retirées, il reçoit celles du jour à sa connexion.
      */
     private void handleResetDailyPlayer(CommandSender sender, String label, String[] args) {
         if (args.length != 2) {
@@ -202,7 +203,7 @@ public class AdminJobsCommand implements CommandExecutor {
             return true;
         }).whenCompleteAsync((change, error) -> {
             if (error != null) {
-                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Quêtes du jour non renouvelées pour " + targetName, error);
+                plugin.getLogger().log(Level.SEVERE, "Quêtes du jour non renouvelées pour " + targetName, error);
                 plugin.getMessages().sendMessage(sender, "admin.resetdaily.failure", "%player%", targetName);
                 return;
             }
@@ -231,15 +232,14 @@ public class AdminJobsCommand implements CommandExecutor {
                 "%player%", target.getName() != null ? target.getName() : args[1]);
             return;
         }
-        org.Cry_Legende.sHJobs.data.PlayerCache cache = plugin.getPlayerCache();
-        PlayerData data = cache.getPlayerData(online.getUniqueId());
-        if (data == null || !cache.isPlayerDataFullyLoaded(online.getUniqueId())) {
+        PlayerData data = plugin.getPlayerCache().getLoadedData(online.getUniqueId());
+        if (data == null) {
             plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", online.getName());
             return;
         }
         String id = args[2].toLowerCase(Locale.ROOT);
-        org.Cry_Legende.sHJobs.jobs.JobManager.Change change = plugin.getJobManager().replaceQuest(data, id);
-        if (change.result() == org.Cry_Legende.sHJobs.jobs.JobManager.ChangeResult.NO_QUEST) {
+        JobManager.Change change = plugin.getJobManager().replaceQuest(data, id);
+        if (change.result() == JobManager.ChangeResult.NO_QUEST) {
             plugin.getMessages().sendMessage(sender, "admin.replacequest.no_quest", "%player%", online.getName(), "%quest%", args[2]);
             return;
         }
@@ -260,13 +260,12 @@ public class AdminJobsCommand implements CommandExecutor {
 
     /** Quêtes du jour d'un joueur connecté refaites tout de suite. Thread principal. */
     private void renewOnline(CommandSender sender, Player player) {
-        org.Cry_Legende.sHJobs.data.PlayerCache cache = plugin.getPlayerCache();
-        org.Cry_Legende.sHJobs.data.PlayerData data = cache.getPlayerData(player.getUniqueId());
-        if (data == null || !cache.isPlayerDataFullyLoaded(player.getUniqueId())) {
+        PlayerData data = plugin.getPlayerCache().getLoadedData(player.getUniqueId());
+        if (data == null) {
             plugin.getMessages().sendMessage(sender, "admin.resetdaily.busy", "%player%", player.getName());
             return;
         }
-        cache.renewDailyJobs(data);
+        plugin.getPlayerCache().renewDailyJobs(data);
         plugin.getLogger().info("Daily jobs of " + player.getName() + " (" + player.getUniqueId() + ") renewed by " + sender.getName() + ".");
         plugin.getMessages().sendMessage(sender, "admin.resetdaily.success_online", "%player%", player.getName());
     }
@@ -299,29 +298,21 @@ public class AdminJobsCommand implements CommandExecutor {
         }
         OfflinePlayer target = joueur(args[1]);
         String targetName = target.getName() != null ? target.getName() : args[1];
-        plugin.getDailyLimits().reset(target.getUniqueId(), itemId).whenCompleteAsync((cleared, error) -> {
-            if (error != null) {
-                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Remise à zéro des limites impossible pour " + targetName, error);
-                plugin.getMessages().sendMessage(sender, "admin.resetlimits.failure", "%player%", targetName);
-                return;
-            }
-            if (cleared == 0) {
-                plugin.getMessages().sendMessage(sender, "admin.resetlimits.nothing", "%player%", targetName);
-                return;
-            }
-            if (itemId == null) {
-                plugin.getMessages().sendMessage(sender, "admin.resetlimits.success_all",
-                    "%player%", targetName, "%count%", String.valueOf(cleared));
-            } else {
-                plugin.getMessages().sendMessage(sender, "admin.resetlimits.success_item",
-                    "%player%", targetName, "%item_id%", itemId);
-            }
-            // Boutique ouverte : les compteurs affichés sont ceux d'avant
-            Player online = target.getPlayer();
-            if (online != null) {
-                plugin.getMenuManager().refreshShopMenu(online);
-            }
-        }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable));
+        int cleared = plugin.getDailyLimits().reset(target.getUniqueId(), itemId);
+        if (cleared == 0) {
+            plugin.getMessages().sendMessage(sender, "admin.resetlimits.nothing", "%player%", targetName);
+        } else if (itemId == null) {
+            plugin.getMessages().sendMessage(sender, "admin.resetlimits.success_all",
+                "%player%", targetName, "%count%", String.valueOf(cleared));
+        } else {
+            plugin.getMessages().sendMessage(sender, "admin.resetlimits.success_item",
+                "%player%", targetName, "%item_id%", itemId);
+        }
+        // Boutique ouverte : les compteurs affichés sont ceux d'avant
+        Player online = target.getPlayer();
+        if (cleared > 0 && online != null) {
+            plugin.getMenuManager().refreshShopMenu(online);
+        }
     }
 
     // --- LIST Sub-command ---
@@ -452,7 +443,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "admin.exp.usage", "%label%", label);
             return;
         }
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(Locale.ROOT);
         if (!isGiveRemoveSet(action)) {
             plugin.getMessages().sendMessage(sender, "admin.exp.usage", "%label%", label);
             return;
@@ -575,7 +566,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "admin.points.usage", "%label%", label);
             return;
         }
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(Locale.ROOT);
         if (!isGiveRemoveSet(action)) {
             plugin.getMessages().sendMessage(sender, "admin.points.usage", "%label%", label);
             return;
@@ -654,7 +645,7 @@ public class AdminJobsCommand implements CommandExecutor {
 
         OfflinePlayer target = joueur(args[1]);
         String targetName = nameOf(target, args[1]);
-        PlayerData loaded = plugin.getPlayerCache().getPlayerData(target.getUniqueId());
+        PlayerData loaded = plugin.getPlayerCache().getLoadedData(target.getUniqueId());
         CompletableFuture<PlayerData> read = loaded != null ? CompletableFuture.completedFuture(loaded)
             : plugin.getStorageManager().loadPlayerData(target.getUniqueId());
         read.whenCompleteAsync((playerData, error) -> {
@@ -666,7 +657,7 @@ public class AdminJobsCommand implements CommandExecutor {
             plugin.getMessages().sendMessage(sender, "admin.playerinfo.points", "%points%", String.valueOf(playerData.getJobPoints()));
             for (JobType jobType : JobType.values()) {
                 int currentLevel = playerData.getLevel(jobType);
-                String progressExp = currentLevel >= jobType.getMaxLevel() ? "MAX"
+                String progressExp = currentLevel >= jobType.getMaxLevel() ? plugin.getMessages().getMessage("jobs.exp_max_level_short", false)
                     : playerData.getCurrentLevelProgressExp(jobType) + "/" + jobType.getExpForLevel(currentLevel + 1);
                 plugin.getMessages().sendMessage(sender, "admin.playerinfo.job_entry",
                     "%job_type%", jobType.getDisplayName(),
@@ -676,7 +667,7 @@ public class AdminJobsCommand implements CommandExecutor {
             }
             // Quêtes du jour du joueur, métier par métier (lues en mémoire ou en base)
             for (int i = 0; i < JobType.values().length; i++) {
-                for (org.Cry_Legende.sHJobs.jobs.DailyJob quest : plugin.getJobManager().questsForSlot(playerData, i)) {
+                for (DailyJob quest : plugin.getJobManager().questsForSlot(playerData, i)) {
                     String progress = quest.getTemplate().getObjectives().stream()
                         .map(obj -> quest.getProgress(obj.getId()) + "/" + quest.getRequired(obj))
                         .collect(Collectors.joining(" "));

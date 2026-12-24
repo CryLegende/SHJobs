@@ -3,9 +3,10 @@ package org.Cry_Legende.sHJobs.tasks;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.scheduler.BukkitRunnable;
 
-import java.time.LocalDate; // Import LocalDate
+import java.time.LocalDate;
 import java.util.logging.Level;
 
+/** Tire la rotation du jour (quêtes et boutique) quand le jour de rotation change. */
 public class DailyResetTask extends BukkitRunnable {
 
     private final SHJobs plugin;
@@ -16,30 +17,16 @@ public class DailyResetTask extends BukkitRunnable {
 
     @Override
     public void run() {
-        // La tâche passe toutes les 10 s et ne tire que quand le jour de rotation change. Un minuteur
-        // de 24 h en ticks partait une seconde trop tôt (23:59:59), notait la veille comme date du tirage, et le
-        // démarrage de 06:00 retirait alors une deuxième série de quêtes dans la même journée.
+        // Toutes les 10 s, et rien tant que le jour n'a pas changé : un minuteur de 24 h en ticks dérive, et tirait une
+        // seconde trop tôt une rotation datée de la veille, que le démarrage du matin refaisait
         LocalDate day = plugin.currentResetDay();
         if (!day.isAfter(plugin.getLastResetDate())) {
             return;
         }
-        plugin.getLogger().info("Performing daily reset for SHJobs...");
         try {
-            // 1. Sélectionner de nouveaux jobs journaliers
-            // selectNewDailyJobs appelle PlayerCache.assignNewDailyJobsToAll qui clear les purchases
-            plugin.getJobManager().selectNewDailyJobs(day);
-
-            // 2. Sélectionner de nouveaux items pour la boutique des métiers
-            plugin.getShopManager().selectNewDailyShopItems();
-            plugin.getLogger().info("Daily shop items have been reset.");
-
-            // 3. Mettre à jour la date du dernier reset et sauvegarder l'état du serveur
-            plugin.setLastResetDate(day); // Important pour la persistance du "jour"
-            plugin.saveServerState();
-
-            plugin.getLogger().info("Daily reset completed successfully.");
-
-        } catch (Exception e) {
+            plugin.rotate(day);
+            plugin.getLogger().info("Daily reset done for " + day + ".");
+        } catch (RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "An error occurred during the daily reset task!", e);
         }
     }

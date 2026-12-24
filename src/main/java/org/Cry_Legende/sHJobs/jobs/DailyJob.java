@@ -25,7 +25,7 @@ public class DailyJob {
     private final Map<String, Integer> objectiveProgress;
     private final double scale;
     private final AtomicBoolean completed; // Si tous les objectifs sont atteints
-    // Jour de la rotation pour laquelle la quête a été donnée (null : quête enregistrée avant que ce jour soit noté)
+    // Jour de la rotation pour laquelle la quête a été donnée, null si sa ligne en base ne le dit pas
     private final LocalDate day;
     // Tirage par joueur (general.per_player_draw) : place de la quête dans son métier (0 = première), quête tirée avant
     // les remplacements de requirement (null = celle-ci) et vrai si elle vient d'un changement fait par le joueur
@@ -44,14 +44,6 @@ public class DailyJob {
         }
     }
 
-    public DailyJob(JobTemplate template) {
-        this(template, 1.0, null);
-    }
-
-    public DailyJob(JobTemplate template, double scale) {
-        this(template, scale, null);
-    }
-
     /** Nouvelle quête de la rotation du jour {@code day}, progression à zéro. */
     public DailyJob(JobTemplate template, double scale, LocalDate day) {
         this.template = Objects.requireNonNull(template, "JobTemplate cannot be null for a DailyJob");
@@ -64,12 +56,7 @@ public class DailyJob {
         }
     }
 
-    /** Chargement depuis la base : {@code scale} absent des anciennes lignes = 1. */
-    public DailyJob(JobTemplate template, Map<String, Integer> objectiveProgress, boolean completed, Double scale) {
-        this(template, objectiveProgress, completed, scale, null);
-    }
-
-    /** Chargement depuis la base : {@code day} absent des lignes écrites avant la 1.7.1 = null. */
+    /** Chargement depuis la base : {@code scale} absent de la ligne = 1. */
     public DailyJob(JobTemplate template, Map<String, Integer> objectiveProgress, boolean completed, Double scale, LocalDate day) {
         this.template = template;
         this.objectiveProgress = new ConcurrentHashMap<>(objectiveProgress != null ? objectiveProgress : Map.of());
@@ -86,9 +73,18 @@ public class DailyJob {
         return template;
     }
 
-    /** Jour de la rotation pour laquelle la quête a été donnée, null si elle a été enregistrée avant la 1.7.1. */
+    /** Jour de la rotation pour laquelle la quête a été donnée, null si sa ligne en base ne le dit pas. */
     public LocalDate getDay() {
         return day;
+    }
+
+    /**
+     * Vrai si la quête est de la rotation du jour {@code rotationDay} (null : aucune rotation chargée, rien à juger). Son
+     * identifiant ne suffit pas : une quête peut ressortir le lendemain, et un joueur absent à minuit garderait alors celle
+     * de la veille, déjà finie.
+     */
+    public boolean isOf(LocalDate rotationDay) {
+        return rotationDay == null || rotationDay.equals(day);
     }
 
     /** Multiplicateur de palier de cette quête (1 = aucun). */
@@ -119,10 +115,6 @@ public class DailyJob {
 
     public int getProgress(String objectiveId) {
         return objectiveProgress.getOrDefault(objectiveId, 0);
-    }
-
-    public JobObjective getObjectiveById(String objectiveId) {
-        return template.objective(objectiveId);
     }
 
     /** Copie détachée (progression et état du moment), pour l'écriture en base. */
@@ -197,21 +189,6 @@ public class DailyJob {
         return new Step(before[0], after, required, jobCompleted);
     }
 
-    /** Définit la progression pour un objectif spécifique. */
-    public void setProgress(String objectiveId, int progress) {
-        JobObjective objective = template.objective(objectiveId);
-        if (objective == null) {
-            throw new IllegalArgumentException("Objective with ID " + objectiveId + " not found in template " + template.getId());
-        }
-        int required = getRequired(objective);
-        if (progress < required) {
-            completed.set(false);
-        }
-        int newProgress = Math.max(0, Math.min(progress, required));
-        objectiveProgress.put(objectiveId, newProgress);
-        checkOverallCompletion();
-    }
-
     public boolean isObjectiveCompleted(String objectiveId) {
         JobObjective objective = template.objective(objectiveId);
         if (objective == null) return false;
@@ -235,19 +212,5 @@ public class DailyJob {
             }
         }
         return completed.compareAndSet(false, true);
-    }
-
-    /** Réinitialise la progression de tous les objectifs de ce job. */
-    public void resetProgress() {
-        for (JobObjective objective : template.getObjectives()) {
-            this.objectiveProgress.put(objective.getId(), 0);
-        }
-        this.completed.set(false);
-    }
-
-    public String getFormattedProgress(String objectiveId) {
-        JobObjective objective = template.objective(objectiveId);
-        if (objective == null) return "N/A";
-        return getProgress(objectiveId) + "/" + getRequired(objective);
     }
 }
