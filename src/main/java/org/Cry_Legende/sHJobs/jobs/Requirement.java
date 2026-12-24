@@ -1,7 +1,7 @@
 package org.Cry_Legende.sHJobs.jobs;
 
-import me.clip.placeholderapi.PlaceholderAPI;
 import org.Cry_Legende.sHJobs.data.PlayerData;
+import org.Cry_Legende.socle.Variables;
 import org.bukkit.OfflinePlayer;
 
 import java.util.Optional;
@@ -58,8 +58,8 @@ public final class Requirement {
      * condition non remplie : le joueur reçoit la quête de remplacement, qu'il peut toujours faire.
      */
     public boolean isMetBy(OfflinePlayer player, PlayerData data) {
-        double a = number(PlaceholderAPI.setPlaceholders(player, ownLevels(left, data)));
-        double b = number(PlaceholderAPI.setPlaceholders(player, ownLevels(right, data)));
+        double a = number(Variables.remplacer(player, ownLevels(left, data)));
+        double b = number(Variables.remplacer(player, ownLevels(right, data)));
         if (Double.isNaN(a) || Double.isNaN(b)) {
             return false;
         }
