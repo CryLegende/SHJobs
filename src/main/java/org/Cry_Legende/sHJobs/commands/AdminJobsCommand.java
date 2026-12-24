@@ -471,7 +471,7 @@ public class AdminJobsCommand implements CommandExecutor {
         JobType jobType = jobTypeOpt.get();
         String targetName = nameOf(target, args[2]);
         int[] levelBefore = new int[1];
-        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+        plugin.getPlayerCache().modify(target.getUniqueId(), dejaVenu(target), data -> {
             levelBefore[0] = data.getLevel(jobType);
             switch (action) {
                 case "give" -> data.addExperience(jobType, amount);
@@ -530,7 +530,7 @@ public class AdminJobsCommand implements CommandExecutor {
         final int finalLevel = level;
         String targetName = nameOf(target, args[2]);
         int[] levelBefore = new int[1];
-        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> {
+        plugin.getPlayerCache().modify(target.getUniqueId(), dejaVenu(target), data -> {
             levelBefore[0] = data.getLevel(jobType);
             data.setLevel(jobType, finalLevel);
             return true;
@@ -587,7 +587,7 @@ public class AdminJobsCommand implements CommandExecutor {
         }
 
         String targetName = nameOf(target, args[2]);
-        plugin.getPlayerCache().modify(target.getUniqueId(), true, data -> switch (action) {
+        plugin.getPlayerCache().modify(target.getUniqueId(), dejaVenu(target), data -> switch (action) {
             case "give" -> {
                 data.addJobPoints(amount);
                 yield true;
@@ -626,6 +626,11 @@ public class AdminJobsCommand implements CommandExecutor {
     @SuppressWarnings("deprecation")
     static OfflinePlayer joueur(String nom) {
         return premier(nom, Bukkit::getPlayerExact, Bukkit::getOfflinePlayerIfCached, Bukkit::getOfflinePlayer);
+    }
+
+    /** Un pseudo jamais venu (faute de frappe) ne crée pas de données : la commande répond qu'elle ne le trouve pas. */
+    private static boolean dejaVenu(OfflinePlayer joueur) {
+        return joueur.isOnline() || joueur.hasPlayedBefore();
     }
 
     /** Première source qui connaît le nom ; la dernière répond toujours. */
