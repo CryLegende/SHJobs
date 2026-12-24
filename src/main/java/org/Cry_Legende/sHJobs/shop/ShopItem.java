@@ -16,7 +16,7 @@ import static java.util.logging.Level.SEVERE;
 
 public class ShopItem {
 
-    // --- Champs pour l'achat (existants et conservés) ---
+    // Achat
     private final String id;
     private final String displayName;
     private final List<String> lore;
@@ -59,7 +59,7 @@ public class ShopItem {
         this.itemsOnPurchase = List.copyOf(builder.itemsOnPurchase);
         this.selectionWeight = builder.selectionWeight;
 
-        // Initialisation des champs de revente
+        // Revente
         this.sellable = builder.sellable;
         this.sellPoints = builder.sellPoints;
         this.sellItemId = builder.sellItemId;
@@ -67,7 +67,6 @@ public class ShopItem {
         this.sellLimitPerDay = builder.sellLimitPerDay;
     }
 
-    // --- Getters pour l'achat (inchangés) ---
     public String getId() {
         return id;
     }
@@ -117,7 +116,6 @@ public class ShopItem {
         return selectionWeight;
     }
 
-    // Getters de revente
     public boolean isSellable() {
         return sellable;
     }
@@ -133,7 +131,6 @@ public class ShopItem {
 
     public static Optional<ShopItem> fromConfig(SHJobs plugin, String id, ConfigurationSection section) {
         try {
-            // --- Logique d'achat (inchangée) ---
             String displayName = section.getString("display_name", "Unnamed Item");
             List<String> lore = section.getStringList("lore");
             String materialName = section.getString("material");
@@ -176,6 +173,10 @@ public class ShopItem {
                     return Optional.empty();
                 }
             }
+            if (commands.isEmpty() && items.isEmpty()) {
+                plugin.getLogger().warning("ShopItem '" + id + "' gives nothing: 'commands_on_purchase' or 'items_on_purchase' expected. Skipping.");
+                return Optional.empty();
+            }
             int selectionWeight = section.getInt("selection_weight", 1);
             if (selectionWeight <= 0) {
                 plugin.getLogger().warning("ShopItem '" + id + "' has non-positive selection_weight. Setting to 1.");
@@ -202,9 +203,9 @@ public class ShopItem {
                 .sellInfo(sellable, sellPoints, sellItemId)
                 .dailyLimits(
                     section.getInt("purchase_limit_per_day",
-                        plugin.getConfigManager().getRawConfig().getInt("general.default_purchase_limit_per_day", 0)),
+                        plugin.getConfigManager().getRawConfig().getInt("general.default_purchase_limit_per_day")),
                     section.getInt("sell_limit_per_day",
-                        plugin.getConfigManager().getRawConfig().getInt("general.default_sell_limit_per_day", 0)))
+                        plugin.getConfigManager().getRawConfig().getInt("general.default_sell_limit_per_day")))
                 .build();
             return Optional.of(item);
 
@@ -252,7 +253,6 @@ public class ShopItem {
         return stack;
     }
 
-    // --- Builder mis à jour ---
     public static class Builder {
         // Achat
         private final String id;

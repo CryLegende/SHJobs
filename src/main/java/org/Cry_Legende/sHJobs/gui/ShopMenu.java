@@ -7,9 +7,7 @@ import org.Cry_Legende.sHJobs.shop.DailyLimits;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.shop.ShopManager;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
-import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -20,24 +18,28 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+/**
+ * Boutique des métiers. shop_menu de menus.yml montre le choix du métier (objets JOB_SHOP_*) ou la rotation du jour (objets
+ * SHOP_ITEM_1 à 6), shop_job_menu les articles d'un métier.
+ */
 public class ShopMenu extends CustomMenuHolder {
 
-    /** Menu de menus.yml affiché : shop_menu (rotation, ou choix du métier) ou shop_job_menu (articles d'un métier). */
+    private static final String SHOP_ITEM = "SHOP_ITEM_";
+    private static final String JOB_SHOP = "JOB_SHOP_";
+
     private final String menuName;
-    // Boutique par métier : métier de la page (null = page de choix) et article de chaque case
+    // Boutique par métier : métier de la page (null = page de choix ou rotation)
     private final JobType page;
+    // Article montré dans chaque case : c'est lui que le clic achète, même si la rotation a changé depuis
     private final Map<Integer, String> slotItems = new HashMap<>();
 
-    public ShopMenu(SHJobs plugin, String title, int size) {
-        this(plugin, title, size, "shop_menu", null);
-    }
-
-    public ShopMenu(SHJobs plugin, String title, int size, String menuName, JobType page) {
-        super(plugin, title, size);
+    public ShopMenu(SHJobs plugin, int size, String menuName, JobType page) {
+        super(plugin, size);
         this.menuName = menuName;
         this.page = page;
     }
@@ -59,92 +61,70 @@ public class ShopMenu extends CustomMenuHolder {
         return items;
     }
 
-    /** Achats et reventes du jour, tous articles, et plafonds (general.max_purchases_per_day / max_sales_per_day). */
-    private void putDailyTotals(Map<String, String> placeholders, Player player) {
+    /** Variables de tout le menu : temps avant la remise à zéro, points, achats et reventes du jour et leurs plafonds. */
+    private Map<String, String> infoPlaceholders(Player player, PlayerData playerData) {
         DailyLimits limits = plugin.getDailyLimits();
         int maxBuy = plugin.getConfigManager().getRawConfig().getInt("general.max_purchases_per_day", 0);
         int maxSell = plugin.getConfigManager().getRawConfig().getInt("general.max_sales_per_day", 0);
+        Map<String, String> placeholders = new HashMap<>();
+        placeholders.put("%time_until_reset%", TimeUtil.formatDuration(plugin.getConfigManager().getDailyResetTime()));
+        placeholders.put("%player_points%", String.valueOf(playerData.getJobPoints()));
         placeholders.put("%purchases_today%", String.valueOf(limits.totalUsed(player.getUniqueId(), DailyLimits.Kind.BOUGHT)));
         placeholders.put("%sales_today%", String.valueOf(limits.totalUsed(player.getUniqueId(), DailyLimits.Kind.SOLD)));
         placeholders.put("%max_purchases%", maxBuy > 0 ? String.valueOf(maxBuy) : "∞");
         placeholders.put("%max_sales%", maxSell > 0 ? String.valueOf(maxSell) : "∞");
+        if (page != null) {
+            placeholders.put("%job_type_name%", page.getDisplayName());
+            placeholders.put("%job_level%", String.valueOf(playerData.getLevel(page)));
+        }
+        return placeholders;
     }
 
-    public void populateItems(Player player, ConfigurationSection menuConfig) {
-        if (inventory == null) {
-            plugin.getLogger().severe("Inventory is null in ShopMenu.populateItems. This should not happen.");
-            return;
-        }
-        inventory.clear();
-
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) {
-            player.closeInventory();
-            player.sendMessage(plugin.getMessages().getMessage("common.player_data_load_error_menu", true));
-            return;
-        }
-
-        Map<String, String> globalPlaceholders = new HashMap<>();
-        globalPlaceholders.put("%time_until_reset%", TimeUtil.formatDuration(plugin.getConfigManager().getDailyResetTime()));
-        globalPlaceholders.put("%player_points%", String.valueOf(playerData.getJobPoints()));
-        putDailyTotals(globalPlaceholders, player);
-        if (page != null) {
-            globalPlaceholders.put("%job_type_name%", page.getDisplayName());
-            globalPlaceholders.put("%job_level%", String.valueOf(playerData.getLevel(page)));
-        }
+    @Override
+    void populateItems(Player player, PlayerData playerData, ConfigurationSection menuConfig) {
         slotItems.clear();
-
+        Map<String, String> globalPlaceholders = infoPlaceholders(player, playerData);
         ConfigurationSection itemsSection = menuConfig.getConfigurationSection("items");
         if (itemsSection != null) {
             for (String key : itemsSection.getKeys(false)) {
                 ConfigurationSection itemCfg = itemsSection.getConfigurationSection(key);
                 if (itemCfg == null) continue;
-
-                String itemType = itemCfg.getString("type", "STATIC");
-
-                List<Integer> itemSlots = new ArrayList<>();
-                if (itemCfg.isInt("slot")) {
-                    itemSlots.add(itemCfg.getInt("slot"));
-                } else if (itemCfg.isList("slots")) {
-                    itemSlots.addAll(itemCfg.getIntegerList("slots"));
-                }
-
-                if (itemSlots.isEmpty()) continue;
-
-                for (int slot : itemSlots) {
-                    if (slot < 0 || slot >= size) continue;
-
-                    if (itemType.startsWith("JOB_SHOP_")) {
-                        Optional<JobType> type = JobType.fromString(itemType.substring("JOB_SHOP_".length()));
-                        if (type.isPresent()) {
-                            inventory.setItem(slot, createJobPickerItem(player, playerData, type.get(), itemCfg, globalPlaceholders));
+                for (int slot : slotsOf(itemCfg)) {
+                    if (slot >= 0 && slot < size) {
+                        ItemStack shown = createItem(player, playerData, slot, itemCfg, globalPlaceholders);
+                        if (shown != null) {
+                            inventory.setItem(slot, shown);
                         }
-                    } else if (itemType.startsWith("SHOP_ITEM_")) {
-                        try {
-                            int shopItemIndex = Integer.parseInt(itemType.substring("SHOP_ITEM_".length())) - 1;
-                            List<String> dailyShopItemIds = plugin.getShopManager().getCurrentDailyShopItemIds();
-
-                            if (shopItemIndex >= 0 && shopItemIndex < dailyShopItemIds.size() && dailyShopItemIds.get(shopItemIndex) != null) {
-                                String shopItemId = dailyShopItemIds.get(shopItemIndex);
-                                Optional<ShopItem> shopItemOpt = plugin.getShopManager().getShopItemTemplate(shopItemId);
-                                if (shopItemOpt.isPresent()) {
-                                    inventory.setItem(slot, createShopDisplayItem(player, playerData, shopItemOpt.get()));
-                                } else {
-                                    inventory.setItem(slot, createPlaceholderShopItem(player, itemCfg.getConfigurationSection("placeholder_config"), "menu.placeholder_shop_unavailable", globalPlaceholders));
-                                }
-                            } else {
-                                inventory.setItem(slot, createPlaceholderShopItem(player, itemCfg.getConfigurationSection("placeholder_config"), "menu.placeholder_shop_empty", globalPlaceholders));
-                            }
-                        } catch (NumberFormatException e) {
-                            inventory.setItem(slot, plugin.getMenuManager().buildItemFromConfig(itemCfg, player, globalPlaceholders));
-                        }
-                    } else {
-                        inventory.setItem(slot, plugin.getMenuManager().buildItemFromConfig(itemCfg, player, globalPlaceholders));
                     }
                 }
             }
         }
         fillJobPage(player, playerData, menuConfig);
+    }
+
+    private static String typeOf(ConfigurationSection itemCfg) {
+        return itemCfg.getString("type", "STATIC").toUpperCase(Locale.ROOT);
+    }
+
+    private ItemStack createItem(Player player, PlayerData playerData, int slot, ConfigurationSection itemCfg, Map<String, String> globalPlaceholders) {
+        String type = typeOf(itemCfg);
+        if (type.startsWith(JOB_SHOP)) {
+            return JobType.fromString(type.substring(JOB_SHOP.length()))
+                .map(jobType -> createJobPickerItem(player, playerData, jobType, itemCfg, globalPlaceholders)).orElse(null);
+        }
+        if (!type.startsWith(SHOP_ITEM)) {
+            return plugin.getMenuManager().buildItemFromConfig(itemCfg, player, globalPlaceholders);
+        }
+        List<String> daily = plugin.getShopManager().getCurrentDailyShopItemIds();
+        int index = "123456".indexOf(type.substring(SHOP_ITEM.length()));
+        String articleId = index >= 0 && index < daily.size() ? daily.get(index) : null;
+        Optional<ShopItem> article = plugin.getShopManager().getShopItemTemplate(articleId);
+        if (article.isEmpty()) {
+            return createPlaceholderShopItem(player, itemCfg.getConfigurationSection("placeholder_config"),
+                articleId == null ? "menu.placeholder_shop_empty" : "menu.placeholder_shop_unavailable", globalPlaceholders);
+        }
+        slotItems.put(slot, articleId);
+        return createShopDisplayItem(player, playerData, article.get());
     }
 
     /** Page d'un métier : ses articles dans les cases shop_job_menu.article_slots, débloqués ou non. */
@@ -201,12 +181,8 @@ public class ShopMenu extends CustomMenuHolder {
         return builder.build();
     }
 
-    /**
-     * Crée l'ItemStack à afficher dans la boutique.
-     * Cette version corrigée utilise getPurchaseStatus pour éviter d'envoyer des messages au joueur lors de la création du menu.
-     */
+    /** Un article : son nom et sa description de config.yml, ses limites du jour, et ce qui empêche de l'acheter. */
     private ItemStack createShopDisplayItem(Player player, PlayerData playerData, ShopItem shopItem) {
-
         Map<String, String> placeholders = new HashMap<>();
         placeholders.put("%player_points%", String.valueOf(playerData.getJobPoints()));
         placeholders.put("%item_cost%", String.valueOf(shopItem.getCost()));
@@ -240,93 +216,52 @@ public class ShopMenu extends CustomMenuHolder {
                 .replace("%used%", String.valueOf(limits.used(player.getUniqueId(), shopItem.getId(), DailyLimits.Kind.SOLD)))
                 .replace("%limit%", String.valueOf(shopItem.getSellLimitPerDay())));
         }
+        // Achat impossible : la raison, séparée du reste par une ligne vide
+        String refusal = switch (plugin.getShopManager().getPurchaseStatus(playerData, shopItem)) {
+            case CAN_PURCHASE -> null;
+            case NOT_ENOUGH_POINTS -> plugin.getMessages().getMessage("shop.lore_status_not_enough_points", false);
+            case LEVEL_TOO_LOW -> plugin.getMessages().getMessage("shop.lore_status_level_required", false)
+                .replace("%required_level%", String.valueOf(shopItem.getRequiredJobLevel()))
+                .replace("%job_name%", shopItem.getRequiredJobType().map(JobType::getDisplayName).orElse(""));
+        };
+        if (refusal != null) {
+            if (!finalLore.isEmpty() && !finalLore.getLast().trim().isEmpty()) {
+                finalLore.add("");
+            }
+            finalLore.add(refusal);
+        }
         itemBuilder.setLore(finalLore);
 
         if (shopItem.getCustomModelData() != 0) {
             itemBuilder.setCustomModelData(shopItem.getCustomModelData());
         }
-
-        // --- CORRECTION : Utilise la méthode silencieuse getPurchaseStatus pour l'affichage ---
-        ShopManager.PurchaseStatus status = plugin.getShopManager().getPurchaseStatus(player, shopItem);
-
-        if (status != ShopManager.PurchaseStatus.CAN_PURCHASE) {
-            // Ajouter un feedback visuel dans le lore si l'achat est impossible
-            String errorLine = "";
-            if (status == ShopManager.PurchaseStatus.NOT_ENOUGH_POINTS) {
-                errorLine = plugin.getMessages().getMessage("shop.lore_status_not_enough_points", false);
-            } else if (status == ShopManager.PurchaseStatus.LEVEL_TOO_LOW) {
-                errorLine = plugin.getMessages().getMessage("shop.lore_status_level_required", false)
-                    .replace("%required_level%", String.valueOf(shopItem.getRequiredJobLevel()))
-                    .replace("%job_name%", shopItem.getRequiredJobType().map(JobType::getDisplayName).orElse(""));
-            }
-
-            // On peut ajouter une ligne vide avant le message d'erreur pour une meilleure lisibilité.
-            // Vérifions d'abord si la dernière ligne du lore n'est pas déjà vide.
-            List<String> currentLore = itemBuilder.build().getItemMeta().getLore();
-            if (currentLore != null && !currentLore.isEmpty() && !currentLore.get(currentLore.size() - 1).trim().isEmpty()) {
-                itemBuilder.addLoreLine("");
-            }
-            itemBuilder.addLoreLine(errorLine);
-        }
-
         return itemBuilder.build();
     }
 
     @Override
-    public void handleClick(Player player, int slot, ItemStack clickedItem, ClickType clickType) {
+    void handleClick(Player player, int slot, ClickType clickType) {
         String articleId = slotItems.get(slot);
         if (articleId != null) {
+            // Rotation changée depuis l'ouverture (minuit, /shjobs shopitem) : l'article montré n'est plus en vente
+            if (page == null && !plugin.getShopManager().getCurrentDailyShopItemIds().contains(articleId)) {
+                plugin.getMenuManager().refreshShopMenu(player);
+                return;
+            }
             plugin.getShopManager().getShopItemTemplate(articleId).ifPresent(item -> interact(player, item, clickType));
             return;
         }
-        ConfigurationSection menuConfig = plugin.getMenuConfig().getMenuConfiguration(menuName);
-        if (menuConfig == null) return;
-        ConfigurationSection itemsSection = menuConfig.getConfigurationSection("items");
-        if (itemsSection == null) return;
-
-        for (String key : itemsSection.getKeys(false)) {
-            ConfigurationSection itemCfg = itemsSection.getConfigurationSection(key);
-            if (itemCfg == null) continue;
-
-            boolean slotMatch = false;
-            if (itemCfg.isInt("slot") && itemCfg.getInt("slot") == slot) {
-                slotMatch = true;
-            } else if (itemCfg.isList("slots") && itemCfg.getIntegerList("slots").contains(slot)) {
-                slotMatch = true;
-            }
-
-            if (slotMatch) {
-                String itemType = itemCfg.getString("type", "STATIC");
-                if (itemType.startsWith("SHOP_ITEM_")) {
-                    try {
-                        int shopItemIndex = Integer.parseInt(itemType.substring("SHOP_ITEM_".length())) - 1;
-                        List<String> dailyShopItemIds = plugin.getShopManager().getCurrentDailyShopItemIds();
-                        if (shopItemIndex >= 0 && shopItemIndex < dailyShopItemIds.size() && dailyShopItemIds.get(shopItemIndex) != null) {
-                            String shopItemId = dailyShopItemIds.get(shopItemIndex);
-
-                            plugin.getShopManager().getShopItemTemplate(shopItemId).ifPresent(itemToInteract -> interact(player, itemToInteract, clickType));
-                        }
-                    } catch (NumberFormatException e) { /* Ignoré */ }
-                    return;
-                } else if (itemType.startsWith("JOB_SHOP_")) {
-                    JobType.fromString(itemType.substring("JOB_SHOP_".length())).ifPresent(type -> {
-                        SoundUtil.play(player, "ITEM_BOOK_PAGE_TURN:0.8:1.0");
-                        plugin.getMenuManager().openShopJobMenu(player, type);
-                    });
-                    return;
-                } else {
-                    List<String> actions = itemCfg.getStringList("actions." + clickType.name().toLowerCase());
-                    if (actions.isEmpty()) {
-                        actions = itemCfg.getStringList("actions.click");
-                    }
-                    if (!actions.isEmpty()) {
-                        for (String actionString : actions) {
-                            executeAction(player, actionString);
-                        }
-                    }
-                }
-                return;
-            }
+        ConfigurationSection item = itemAt(plugin.getMenuConfig().getMenuConfiguration(menuName), slot);
+        if (item == null) {
+            return;
+        }
+        String type = typeOf(item);
+        if (type.startsWith(JOB_SHOP)) {
+            JobType.fromString(type.substring(JOB_SHOP.length())).ifPresent(jobType -> {
+                plugin.getConfigManager().playSound(player, "shop_page_sound");
+                plugin.getMenuManager().openShopJobMenu(player, jobType);
+            });
+        } else if (!type.startsWith(SHOP_ITEM)) {
+            runActions(player, item, clickType);
         }
     }
 
@@ -354,67 +289,19 @@ public class ShopMenu extends CustomMenuHolder {
 
     /** Clic sur un article : achat (gauche, Shift = plusieurs), revente (droit, Shift = tout). */
     private void interact(Player player, ShopItem item, ClickType clickType) {
-        if (clickType.isShiftClick() && clickType.isLeftClick()) {
-            plugin.getShopManager().processPurchase(player, item, plugin.getConfigManager().getShiftPurchaseQuantity());
-        } else if (clickType.isLeftClick()) {
-            plugin.getShopManager().processPurchase(player, item);
-        } else if (clickType.isShiftClick() && clickType.isRightClick()) {
-            plugin.getShopManager().processSellAll(player, item);
+        ShopManager shop = plugin.getShopManager();
+        if (clickType.isLeftClick()) {
+            shop.processPurchase(player, item, clickType.isShiftClick() ? plugin.getConfigManager().getShiftPurchaseQuantity() : 1);
         } else if (clickType.isRightClick()) {
-            plugin.getShopManager().processSell(player, item);
+            shop.processSell(player, item, clickType.isShiftClick());
         }
     }
 
-    private void executeAction(Player player, String actionString) {
-        if (actionString == null || actionString.isEmpty()) return;
-        String action = plugin.getMenuManager().applyPlaceholders(actionString, player, null);
-        if (action.startsWith("[close]")) {
-            player.closeInventory();
-        } else if (action.startsWith("[command]")) {
-            player.performCommand(action.substring("[command]".length()).trim());
-        } else if (action.startsWith("[consolecommand]")) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), action.substring("[consolecommand]".length()).trim());
-        } else if (action.startsWith("[message]")) {
-            player.sendMessage(plugin.getMessages().colorize(action.substring("[message]".length()).trim()));
-        } else if (action.startsWith("[openmenu]")) {
-            String menuToOpen = action.substring("[openmenu]".length()).trim();
-            if (menuToOpen.equalsIgnoreCase("main_jobs_menu")) {
-                plugin.getMenuManager().openJobsMenu(player);
-            } else if (menuToOpen.equalsIgnoreCase("shop_menu")) {
-                plugin.getMenuManager().openShopMenu(player);
-            }
-        } else if (action.startsWith("[sound]")) {
-            SoundUtil.play(player, action.substring("[sound]".length()));
-        }
-    }
-
+    @Override
     public void updateCountdownItem(Player player) {
-        ConfigurationSection menuConfig = plugin.getMenuConfig().getMenuConfiguration(menuName);
-        if (menuConfig == null || inventory == null) return;
-        ConfigurationSection itemsSection = menuConfig.getConfigurationSection("items");
-        if (itemsSection == null) return;
-
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) return;
-
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("%time_until_reset%", TimeUtil.formatDuration(plugin.getConfigManager().getDailyResetTime()));
-        placeholders.put("%player_points%", String.valueOf(playerData.getJobPoints()));
-        putDailyTotals(placeholders, player);
-        if (page != null) {
-            placeholders.put("%job_type_name%", page.getDisplayName());
-            placeholders.put("%job_level%", String.valueOf(playerData.getLevel(page)));
-        }
-
-        for (String key : itemsSection.getKeys(false)) {
-            ConfigurationSection itemCfg = itemsSection.getConfigurationSection(key);
-            if (itemCfg != null && "INFO_ITEM".equalsIgnoreCase(itemCfg.getString("type")) && itemCfg.isInt("slot")) {
-                int slot = itemCfg.getInt("slot");
-                if (slot >= 0 && slot < inventory.getSize()) {
-                    inventory.setItem(slot, plugin.getMenuManager().buildItemFromConfig(itemCfg, player, placeholders));
-                    break;
-                }
-            }
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(player.getUniqueId());
+        if (playerData != null) {
+            refreshInfoItems(player, plugin.getMenuConfig().getMenuConfiguration(menuName), infoPlaceholders(player, playerData));
         }
     }
 }

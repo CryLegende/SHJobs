@@ -3,10 +3,9 @@ package org.Cry_Legende.sHJobs.shop;
 import org.Cry_Legende.socle.Dons;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.data.PlayerData;
-import org.Cry_Legende.sHJobs.gui.ShopMenu;
 import org.Cry_Legende.sHJobs.items.ItemMatcher;
 import org.Cry_Legende.sHJobs.jobs.JobType;
-import org.bukkit.Sound;
+import org.bukkit.command.CommandException;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -14,6 +13,7 @@ import org.bukkit.inventory.PlayerInventory;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class ShopManager {
@@ -23,10 +23,7 @@ public class ShopManager {
     private volatile Map<String, ShopItem> allShopItems;
     private volatile List<String> currentDailyShopItemIds;
 
-    /**
-     * Enum pour un retour de statut clair lors de la vérification d'un achat,
-     * évitant les effets de bord comme l'envoi de messages.
-     */
+    /** Ce que le menu dit d'un article. */
     public enum PurchaseStatus {
         CAN_PURCHASE,
         NOT_ENOUGH_POINTS,
@@ -61,325 +58,186 @@ public class ShopManager {
         plugin.getLogger().info("Loaded " + allShopItems.size() + " shop item templates.");
     }
 
-    /**
-     * Vérifie si un joueur peut acheter un article SANS envoyer de message.
-     * Cette méthode est destinée à être utilisée pour l'affichage dans le GUI.
-     *
-     * @return Un enum PurchaseStatus indiquant l'état.
-     */
-    public PurchaseStatus getPurchaseStatus(Player player, ShopItem item) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) {
-            return PurchaseStatus.LEVEL_TOO_LOW; // Fallback sécuritaire
-        }
-
+    /** Ce qui empêche ce joueur d'acheter l'article, pour l'affichage du menu ; les limites du jour ont leurs propres lignes. */
+    public PurchaseStatus getPurchaseStatus(PlayerData playerData, ShopItem item) {
         if (playerData.getJobPoints() < item.getCost()) {
             return PurchaseStatus.NOT_ENOUGH_POINTS;
         }
-
-        Optional<JobType> requiredJobOpt = item.getRequiredJobType();
-        if (requiredJobOpt.isPresent()) {
-            JobType requiredJob = requiredJobOpt.get();
-            if (playerData.getLevel(requiredJob) < item.getRequiredJobLevel()) {
-                return PurchaseStatus.LEVEL_TOO_LOW;
-            }
-        }
-        return PurchaseStatus.CAN_PURCHASE;
+        return item.getRequiredJobType().filter(job -> playerData.getLevel(job) < item.getRequiredJobLevel()).isPresent()
+            ? PurchaseStatus.LEVEL_TOO_LOW : PurchaseStatus.CAN_PURCHASE;
     }
 
-    /**
-     * Valide si un joueur peut acheter un article et lui envoie un message d'erreur approprié si ce n'est pas le cas.
-     * Cette méthode est destinée à être utilisée lors de l'action de clic.
-     *
-     * @return true si l'achat est possible, false sinon.
-     */
-    public boolean canPlayerPurchase(Player player, ShopItem item) {
-        PurchaseStatus status = getPurchaseStatus(player, item);
-
-        if (status == PurchaseStatus.NOT_ENOUGH_POINTS) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
-            refuse(player);
-            return false;
-        }
-
-        if (status == PurchaseStatus.LEVEL_TOO_LOW) {
-            item.getRequiredJobType().ifPresent(requiredJob ->
-                plugin.getMessages().sendPlayerMessage(player, "shop.level_too_low",
-                    "%required_level%", String.valueOf(item.getRequiredJobLevel()),
-                    "%job_name%", requiredJob.getDisplayName())
-            );
-            refuse(player);
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Gère la tentative d'achat d'un item par un joueur.
-     */
-    public void processPurchase(Player player, ShopItem item) {
-        processPurchase(player, item, 1);
-    }
-
-    /**
-     * Gère la tentative d'achat en quantité d'un item par un joueur.
-     * La quantité réellement achetée est limitée par le solde disponible.
-     */
-    public void processPurchase(Player player, ShopItem item, int requestedQuantity) {
-        if (requestedQuantity <= 0) {
-            return;
-        }
-
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
+    /** Achat de {@code requested} exemplaires, ramenés à ce que permettent les limites du jour et les points du joueur. */
+    public void processPurchase(Player player, ShopItem item, int requested) {
+        UUID id = player.getUniqueId();
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(id);
         if (playerData == null) {
+            refuse(player, "common.player_data_load_error_menu");
             return;
         }
-
-        // Vérifications de prérequis (niveau, etc.) indépendantes de la quantité
-        PurchaseStatus status = getPurchaseStatus(player, item);
-        if (status == PurchaseStatus.LEVEL_TOO_LOW) {
-            item.getRequiredJobType().ifPresent(requiredJob ->
-                plugin.getMessages().sendPlayerMessage(player, "shop.level_too_low",
-                    "%required_level%", String.valueOf(item.getRequiredJobLevel()),
-                    "%job_name%", requiredJob.getDisplayName())
-            );
-            refuse(player);
+        if (getPurchaseStatus(playerData, item) == PurchaseStatus.LEVEL_TOO_LOW) {
+            refuse(player, "shop.level_too_low",
+                "%required_level%", String.valueOf(item.getRequiredJobLevel()),
+                "%job_name%", item.getRequiredJobType().map(JobType::getDisplayName).orElse(""));
             return;
         }
-
         // Limite quotidienne d'achat de cet article (voir DailyLimits)
-        int purchasesLeft = plugin.getDailyLimits().remaining(player.getUniqueId(), item, DailyLimits.Kind.BOUGHT);
-        if (purchasesLeft <= 0) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.purchase_limit_reached",
+        int articleLeft = plugin.getDailyLimits().remaining(id, item, DailyLimits.Kind.BOUGHT);
+        if (articleLeft <= 0) {
+            refuse(player, "shop.purchase_limit_reached",
                 "%item_name%", item.getDisplayName(),
                 "%limit%", String.valueOf(item.getPurchaseLimitPerDay()));
-            refuse(player);
             return;
         }
-
         // Plafond du jour, tous articles (general.max_purchases_per_day)
         int dayLeft = dayLeft(player, DailyLimits.Kind.BOUGHT, "general.max_purchases_per_day");
         if (dayLeft <= 0) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.daily_purchase_cap_reached",
+            refuse(player, "shop.daily_purchase_cap_reached",
                 "%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_purchases_per_day")));
-            refuse(player);
             return;
         }
-        purchasesLeft = Math.min(purchasesLeft, dayLeft);
+        int quantity = affordable(playerData.getJobPoints(), item.getCost(), Math.min(requested, Math.min(articleLeft, dayLeft)));
+        if (quantity <= 0) {
+            refuse(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
+            return;
+        }
+        String unknown = unknownCommand(item);
+        if (unknown != null) {
+            // Rien ne serait remis : refusé avant de prendre les points
+            plugin.getLogger().severe("Shop item " + item.getId() + " not sold to " + player.getName() + ": no plugin has the command \"" + unknown + "\".");
+            refuse(player, "shop.purchase_unavailable", "%item_name%", item.getDisplayName());
+            return;
+        }
 
-        // Limite de sécurité pour éviter des boucles de commandes trop volumineuses
-        int maxRequested = Math.min(Math.min(requestedQuantity, plugin.getConfigManager().getShiftPurchaseQuantity()), purchasesLeft);
         long unitCost = item.getCost();
-        long currentPoints = playerData.getJobPoints();
-
-        int quantityToBuy = maxRequested;
-        if (unitCost > 0) {
-            long affordable = currentPoints / unitCost;
-            quantityToBuy = (int) Math.min(maxRequested, affordable);
-        }
-
-        if (quantityToBuy <= 0) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
-            refuse(player);
+        if (!playerData.removeJobPoints(unitCost * quantity)) {
+            refuse(player, "shop.not_enough_points", "%cost%", String.valueOf(unitCost * quantity));
             return;
         }
-
-        long totalCostLong = unitCost * (long) quantityToBuy;
-        if (totalCostLong > Integer.MAX_VALUE) {
-            quantityToBuy = (int) (Integer.MAX_VALUE / Math.max(1L, unitCost));
-            if (quantityToBuy <= 0) {
-                plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(item.getCost()));
-                refuse(player);
-                return;
-            }
-            totalCostLong = unitCost * (long) quantityToBuy;
-        }
-        long totalCost = totalCostLong;
-
-        if (currentPoints < totalCost) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.not_enough_points", "%cost%", String.valueOf(totalCost));
-            refuse(player);
-            return;
-        }
-
-        playerData.removeJobPoints(totalCost);
-        plugin.getDailyLimits().add(player.getUniqueId(), item.getId(), DailyLimits.Kind.BOUGHT, quantityToBuy);
+        plugin.getDailyLimits().add(id, item.getId(), DailyLimits.Kind.BOUGHT, quantity);
         // Points pris : écrits tout de suite, un arrêt brutal ne doit pas les rendre alors que l'objet est donné
-        plugin.getPlayerCache().saveSoon(player.getUniqueId());
+        plugin.getPlayerCache().saveSoon(id);
 
-        String playerName = player.getName();
-        for (int i = 0; i < quantityToBuy; i++) {
-            giveItems(player, item.getItemsOnPurchase());
-            for (String command : item.getCommandsOnPurchase()) {
-                String processedCommand = command.replace("%player%", playerName)
-                    .replace("%item_name%", item.getDisplayName())
-                    .replace("%amount%", String.valueOf(quantityToBuy));
-                plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), processedCommand);
+        int delivered = 0;
+        while (delivered < quantity && deliver(player, item)) {
+            delivered++;
+        }
+        if (delivered < quantity) {
+            // Le compte du jour reste : rendu lui aussi, un article en panne se prendrait en boucle
+            playerData.addJobPoints(unitCost * (quantity - delivered));
+            plugin.getPlayerCache().saveSoon(id);
+            refuse(player, "shop.purchase_failed", "%item_name%", item.getDisplayName());
+        }
+        if (delivered > 0) {
+            String cost = String.valueOf(unitCost * delivered);
+            plugin.getConfigManager().writeLog("shop_purchase",
+                "%player%", player.getName(),
+                "%amount%", String.valueOf(delivered),
+                "%item%", plugin.getConfigManager().plainText(item.getDisplayName()),
+                "%price%", cost);
+            plugin.getMessages().sendPlayerMessage(player, delivered == 1 ? "shop.purchase_successful" : "shop.purchase_successful_quantity",
+                "%amount%", String.valueOf(delivered),
+                "%item_name%", item.getDisplayName(),
+                "%cost%", cost);
+            plugin.getConfigManager().playSound(player, "shop_purchase_sound");
+        }
+        plugin.getMenuManager().refreshShopMenu(player);
+    }
+
+    /** Exemplaires que ces points paient, au plus {@code wanted}. */
+    static int affordable(long points, long unitCost, int wanted) {
+        return unitCost <= 0 ? wanted : (int) Math.min(wanted, points / unitCost);
+    }
+
+    /** Première commande de l'article qu'aucun plugin ne connaît (plugin arrêté ou retiré), null s'il n'y en a pas. */
+    private String unknownCommand(ShopItem item) {
+        for (String command : item.getCommandsOnPurchase()) {
+            String label = command.strip().split(" ", 2)[0];
+            if (plugin.getServer().getCommandMap().getCommand(label) == null) {
+                return label;
             }
         }
-
-        plugin.getConfigManager().writeLog("shop_purchase", "boutique",
-            "%player% -> achète %amount%x %item% (%price% points de métier)",
-            "%player%", playerName,
-            "%amount%", String.valueOf(quantityToBuy),
-            "%item%", plugin.getConfigManager().plainText(item.getDisplayName()),
-            "%price%", String.valueOf(totalCost));
-
-        if (quantityToBuy == 1) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.purchase_successful",
-                "%item_name%", item.getDisplayName(),
-                "%cost%", String.valueOf(totalCost));
-        } else {
-            plugin.getMessages().sendPlayerMessage(player, "shop.purchase_successful_quantity",
-                "%amount%", String.valueOf(quantityToBuy),
-                "%item_name%", item.getDisplayName(),
-                "%cost%", String.valueOf(totalCost));
-        }
-
-        plugin.getConfigManager().playSound(player, "shop_purchase_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
-
-        // Rafraîchir le menu pour mettre à jour l'affichage
-        plugin.getMenuManager().refreshShopMenu(player);
+        return null;
     }
 
-    /**
-     * Remet les objets achetés dans l'inventaire du joueur ; ce qui ne rentre pas lui est posé comme le reste d'un
-     * /give (voir {@link Dons}).
-     * <p>
-     * Pas de commande /give vanilla pour cela : elle fait apparaître un objet fantôme dans le chunk, qu'un collecteur
-     * de chunk pourrait ranger pour de vrai dans son coffre, en plus de l'exemplaire de l'inventaire.
-     */
-    private void giveItems(Player player, List<ItemStack> items) {
-        Dons.donner(player, items);
+    /** Remet un exemplaire : commandes d'abord (elles peuvent échouer), puis objets. Faux si une commande a échoué. */
+    private boolean deliver(Player player, ShopItem item) {
+        for (String command : item.getCommandsOnPurchase()) {
+            String line = command.replace("%player%", player.getName())
+                .replace("%item_name%", item.getDisplayName())
+                .replace("%amount%", "1"); // lancée une fois par exemplaire
+            try {
+                if (!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), line)) {
+                    plugin.getLogger().severe("Shop item " + item.getId() + ": unknown command, " + player.getName() + " gets the points back: " + line);
+                    return false;
+                }
+            } catch (CommandException e) {
+                plugin.getLogger().log(Level.SEVERE, "Shop item " + item.getId() + ": command failed, " + player.getName() + " gets the points back: " + line, e);
+                return false;
+            }
+        }
+        // Pas de commande /give pour les objets : elle fait apparaître un objet fantôme dans le chunk, qu'un collecteur de
+        // chunk pourrait ranger pour de vrai dans son coffre, en plus de l'exemplaire de l'inventaire
+        Dons.donner(player, item.getItemsOnPurchase());
+        return true;
     }
 
-    /**
-     * Gère la tentative de vente d'un item par un joueur.
-     */
-    public void processSell(Player player, ShopItem shopItemEntry) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) return;
-
-        if (!shopItemEntry.isSellable()) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.not_sellable", "%item_name%", shopItemEntry.getDisplayName());
-            refuse(player);
+    /** Revente d'une unité de l'article, ou de toutes celles de l'inventaire ({@code all}), dans les limites du jour. */
+    public void processSell(Player player, ShopItem article, boolean all) {
+        UUID id = player.getUniqueId();
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(id);
+        if (playerData == null) {
+            refuse(player, "common.player_data_load_error_menu");
             return;
         }
-
-        Optional<ItemStack> itemToSellOpt = plugin.getCustomItemManager().getItem(shopItemEntry.getSellItemId());
-        if (itemToSellOpt.isEmpty()) {
-            plugin.getLogger().severe("Configuration error: Shop entry '" + shopItemEntry.getId() + "' refers to a non-existent custom item: '" + shopItemEntry.getSellItemId() + "'.");
-            plugin.getMessages().sendPlayerMessage(player, "shop.sell_config_error");
-            refuse(player);
+        if (!article.isSellable()) {
+            refuse(player, "shop.not_sellable", "%item_name%", article.getDisplayName());
             return;
         }
-
-        ItemStack itemToSell = itemToSellOpt.get();
-        int amountToSell = itemToSell.getAmount();
-
-        if (plugin.getDailyLimits().remaining(player.getUniqueId(), shopItemEntry, DailyLimits.Kind.SOLD) <= 0) {
-            sendSellLimitReached(player, shopItemEntry);
+        ItemStack reference = plugin.getCustomItemManager().getItem(article.getSellItemId()).orElse(null);
+        if (reference == null) {
+            plugin.getLogger().severe("Shop item " + article.getId() + ": sell_item_id \"" + article.getSellItemId() + "\" is not in custom_items.yml.");
+            refuse(player, "shop.sell_config_error");
             return;
         }
-        if (dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day") <= 0) {
-            sendDailySaleCapReached(player);
+        int articleLeft = plugin.getDailyLimits().remaining(id, article, DailyLimits.Kind.SOLD);
+        if (articleLeft <= 0) {
+            refuse(player, "shop.sell_limit_reached",
+                "%item_name%", article.getDisplayName(),
+                "%limit%", String.valueOf(article.getSellLimitPerDay()));
             return;
         }
-
-        if (countMatching(player, itemToSell) >= amountToSell) {
-            removeMatching(player, itemToSell, amountToSell);
-            playerData.addJobPoints(shopItemEntry.getSellPoints());
-            plugin.getDailyLimits().add(player.getUniqueId(), shopItemEntry.getId(), DailyLimits.Kind.SOLD, 1);
-            plugin.getPlayerCache().saveSoon(player.getUniqueId());
-
-            String soldItemName = itemToSell.hasItemMeta() && itemToSell.getItemMeta().hasDisplayName() ? itemToSell.getItemMeta().getDisplayName() : shopItemEntry.getDisplayName();
-            plugin.getConfigManager().writeLog("shop_sale", "boutique",
-                "%player% -> revend %amount%x %item% (%price% points de métier)",
-                "%player%", player.getName(),
-                "%amount%", String.valueOf(amountToSell),
-                "%item%", itemLogName(itemToSell),
-                "%price%", String.valueOf(shopItemEntry.getSellPoints()));
-            plugin.getMessages().sendPlayerMessage(player, "shop.sell_successful",
-                "%item_name%", soldItemName,
-                "%points%", String.valueOf(shopItemEntry.getSellPoints()));
-
-            plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
-        } else {
-            plugin.getMessages().sendPlayerMessage(player, "shop.item_not_found_for_sell", "%item_name%", shopItemEntry.getDisplayName());
-            refuse(player);
-        }
-
-        // Rafraîchir le menu pour mettre à jour le solde de points
-        plugin.getMenuManager().refreshShopMenu(player);
-    }
-
-    /**
-     * Vend d'un seul coup tous les exemplaires de l'article présents dans l'inventaire du joueur.
-     */
-    public void processSellAll(Player player, ShopItem shopItemEntry) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
-        if (playerData == null) return;
-
-        if (!shopItemEntry.isSellable()) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.not_sellable", "%item_name%", shopItemEntry.getDisplayName());
-            refuse(player);
-            return;
-        }
-
-        Optional<ItemStack> itemToSellOpt = plugin.getCustomItemManager().getItem(shopItemEntry.getSellItemId());
-        if (itemToSellOpt.isEmpty()) {
-            plugin.getLogger().severe("Configuration error: Shop entry '" + shopItemEntry.getId() + "' refers to a non-existent custom item: '" + shopItemEntry.getSellItemId() + "'.");
-            plugin.getMessages().sendPlayerMessage(player, "shop.sell_config_error");
-            refuse(player);
-            return;
-        }
-
-        ItemStack itemToSell = itemToSellOpt.get();
-        int unitAmount = Math.max(1, itemToSell.getAmount());
-
-        int salesLeft = plugin.getDailyLimits().remaining(player.getUniqueId(), shopItemEntry, DailyLimits.Kind.SOLD);
-        if (salesLeft <= 0) {
-            sendSellLimitReached(player, shopItemEntry);
-            return;
-        }
-        int daySalesLeft = dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day");
-        if (daySalesLeft <= 0) {
-            sendDailySaleCapReached(player);
-            return;
-        }
-        salesLeft = Math.min(salesLeft, daySalesLeft);
-
-        int sales = countMatching(player, itemToSell) / unitAmount;
-        if (sales <= 0) {
-            plugin.getMessages().sendPlayerMessage(player, "shop.item_not_found_for_sell", "%item_name%", shopItemEntry.getDisplayName());
-            refuse(player);
+        int dayLeft = dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day");
+        if (dayLeft <= 0) {
+            refuse(player, "shop.daily_sale_cap_reached",
+                "%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_sales_per_day")));
             return;
         }
         // Tout vendre s'arrête à la limite du jour : le reste reste dans l'inventaire
-        sales = Math.min(sales, salesLeft);
+        int unit = Math.max(1, reference.getAmount());
+        int sales = Math.min(countMatching(player, reference) / unit, all ? Math.min(articleLeft, dayLeft) : 1);
+        if (sales <= 0) {
+            refuse(player, "shop.item_not_found_for_sell", "%item_name%", article.getDisplayName());
+            return;
+        }
 
-        removeMatching(player, itemToSell, sales * unitAmount);
-        plugin.getDailyLimits().add(player.getUniqueId(), shopItemEntry.getId(), DailyLimits.Kind.SOLD, sales);
+        removeMatching(player, reference, sales * unit);
+        plugin.getDailyLimits().add(id, article.getId(), DailyLimits.Kind.SOLD, sales);
+        long points = (long) article.getSellPoints() * sales;
+        playerData.addJobPoints(points);
+        plugin.getPlayerCache().saveSoon(id);
 
-        long totalPoints = (long) shopItemEntry.getSellPoints() * sales;
-        playerData.addJobPoints(totalPoints);
-        plugin.getPlayerCache().saveSoon(player.getUniqueId());
-
-        String soldItemName = itemToSell.hasItemMeta() && itemToSell.getItemMeta().hasDisplayName() ? itemToSell.getItemMeta().getDisplayName() : shopItemEntry.getDisplayName();
-        plugin.getConfigManager().writeLog("shop_sale", "boutique",
-            "%player% -> revend %amount%x %item% (%price% points de métier)",
+        plugin.getConfigManager().writeLog("shop_sale",
             "%player%", player.getName(),
-            "%amount%", String.valueOf(sales * unitAmount),
-            "%item%", itemLogName(itemToSell),
-            "%price%", String.valueOf(totalPoints));
-        plugin.getMessages().sendPlayerMessage(player, "shop.sell_all_successful",
-            "%item_name%", soldItemName,
-            "%amount%", String.valueOf(sales * unitAmount),
-            "%points%", String.valueOf(totalPoints));
-
-        plugin.getConfigManager().playSound(player, "shop_sale_sound", "ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2");
-
+            "%amount%", String.valueOf(sales * unit),
+            "%item%", itemLogName(reference),
+            "%price%", String.valueOf(points));
+        plugin.getMessages().sendPlayerMessage(player, all ? "shop.sell_all_successful" : "shop.sell_successful",
+            "%item_name%", reference.hasItemMeta() && reference.getItemMeta().hasDisplayName()
+                ? reference.getItemMeta().getDisplayName() : article.getDisplayName(),
+            "%amount%", String.valueOf(sales * unit),
+            "%points%", String.valueOf(points));
+        plugin.getConfigManager().playSound(player, "shop_sale_sound");
         plugin.getMenuManager().refreshShopMenu(player);
     }
 
@@ -388,29 +246,17 @@ public class ShopManager {
      * sans plafond : {@link Integer#MAX_VALUE}).
      */
     private int dayLeft(Player player, DailyLimits.Kind kind, String key) {
-        int max = plugin.getConfigManager().getRawConfig().getInt(key, 0);
+        int max = plugin.getConfigManager().getRawConfig().getInt(key);
         if (max <= 0) {
             return Integer.MAX_VALUE;
         }
         return Math.max(0, max - plugin.getDailyLimits().totalUsed(player.getUniqueId(), kind));
     }
 
-    private void sendDailySaleCapReached(Player player) {
-        plugin.getMessages().sendPlayerMessage(player, "shop.daily_sale_cap_reached",
-            "%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_sales_per_day")));
-        refuse(player);
-    }
-
-    /** Achat ou revente refusé : le son de refus de la config. */
-    private void refuse(Player player) {
-        plugin.getConfigManager().playSound(player, "shop_refused_sound", "ENTITY_VILLAGER_NO:0.6:1.0");
-    }
-
-    private void sendSellLimitReached(Player player, ShopItem shopItemEntry) {
-        plugin.getMessages().sendPlayerMessage(player, "shop.sell_limit_reached",
-            "%item_name%", shopItemEntry.getDisplayName(),
-            "%limit%", String.valueOf(shopItemEntry.getSellLimitPerDay()));
-        refuse(player);
+    /** Achat ou revente refusé : la raison, et le son de refus de la config. */
+    private void refuse(Player player, String message, String... replacements) {
+        plugin.getMessages().sendPlayerMessage(player, message, replacements);
+        plugin.getConfigManager().playSound(player, "shop_refused_sound");
     }
 
     /**

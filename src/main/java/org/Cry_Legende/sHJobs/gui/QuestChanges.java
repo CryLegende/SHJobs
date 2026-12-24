@@ -18,6 +18,7 @@ import org.Cry_Legende.sHJobs.jobs.JobManager;
 import org.Cry_Legende.sHJobs.jobs.JobType;
 import org.Cry_Legende.socle.DialogBlindness;
 import org.Cry_Legende.socle.ViaSupport;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -38,9 +39,10 @@ import java.util.logging.Level;
  * <p>
  * Une quête avancée au-delà de general.quest_change_warning_percent n'est changée qu'après confirmation : fenêtre
  * native (clients 1.21.6 et plus, joueur aveuglé pendant qu'elle est affichée), sinon avertissement dans le chat et
- * second clic dans les {@value #CHAT_CONFIRM_SECONDS} secondes. Un client peut envoyer n'importe quel clic
- * personnalisé : chaque fenêtre reçoit un jeton aléatoire (<code>shjobs:changer/&lt;jeton&gt;/&lt;oui|non&gt;</code>),
- * valable une fois, et la quête est revérifiée au moment de changer (toujours la quête en cours).
+ * second clic, {@value #CHAT_READ_SECONDS} seconde après au plus tôt (un double clic ne confirme pas) et
+ * {@value #CHAT_CONFIRM_SECONDS} au plus tard. Un client peut envoyer n'importe quel clic personnalisé : chaque fenêtre
+ * reçoit un jeton aléatoire (<code>shjobs:changer/&lt;jeton&gt;/&lt;oui|non&gt;</code>), valable une fois, et la quête est
+ * revérifiée au moment de changer (toujours la quête en cours).
  */
 public final class QuestChanges implements Listener {
 
@@ -48,7 +50,9 @@ public final class QuestChanges implements Listener {
     private static final String KIND = "changer";
     private static final int WIDTH = 300;
     private static final long CHAT_CONFIRM_SECONDS = 15;
+    private static final long CHAT_READ_SECONDS = 1;
     private static final long DIALOG_SECONDS = 300;
+    private static final long SECOND = 1_000_000_000L;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
         .character('&').hexColors().build();
@@ -61,45 +65,32 @@ public final class QuestChanges implements Listener {
     private final DialogBlindness blindness;
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
-    private QuestChanges(SHJobs plugin, DialogBlindness blindness) {
+    public QuestChanges(SHJobs plugin) {
         this.plugin = plugin;
-        this.blindness = blindness;
+        this.blindness = new DialogBlindness(plugin, blindDuringDialogs());
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
-    /** Écoute les réponses des fenêtres ; sans l'API des dialogues (serveur trop ancien), seul le chat confirme. */
-    public static QuestChanges create(SHJobs plugin) {
-        DialogBlindness blindness = null;
-        try {
-            Class.forName("io.papermc.paper.event.player.PlayerCustomClickEvent");
-            blindness = new DialogBlindness(plugin, plugin.getConfigManager().getRawConfig().getBoolean("general.blind_during_dialogs", true));
-        } catch (ClassNotFoundException | LinkageError e) {
-            plugin.getLogger().info("Dialogs unavailable on this server: quest changes are confirmed in the chat.");
-        }
-        QuestChanges changes = new QuestChanges(plugin, blindness);
-        plugin.getServer().getPluginManager().registerEvents(changes, plugin);
-        return changes;
+    private boolean blindDuringDialogs() {
+        return plugin.getConfigManager().getRawConfig().getBoolean("general.blind_during_dialogs");
     }
 
     /** Relecture de config.yml : aveuglement pendant la fenêtre. */
     public void reload() {
-        if (blindness != null) {
-            blindness.setEnabled(plugin.getConfigManager().getRawConfig().getBoolean("general.blind_during_dialogs", true));
-        }
+        blindness.setEnabled(blindDuringDialogs());
     }
 
     public void shutdown() {
         HandlerList.unregisterAll(this);
         pending.clear();
-        if (blindness != null) {
-            blindness.shutdown();
-        }
+        blindness.shutdown();
     }
 
     // ------------------------------------------------------------------ clic dans /jobs
 
     /** Clic sur l'item d'un métier : change sa quête en cours, ou demande d'abord confirmation. Thread principal. */
     public void click(Player player, JobType type) {
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(player.getUniqueId());
         if (playerData == null) {
             return;
         }
@@ -109,8 +100,12 @@ public final class QuestChanges implements Listener {
             return; // toutes les quêtes du métier sont finies
         }
         Pending chat = pending.get(player.getUniqueId());
-        boolean confirmed = chat != null && chat.token() == null && chat.type() == type
-            && chat.questId().equals(expected) && System.nanoTime() - chat.expiresAt() < 0;
+        long left = chat != null && chat.token() == null && chat.type() == type && chat.questId().equals(expected)
+            ? chat.expiresAt() - System.nanoTime() : 0;
+        if (left > SECOND * (CHAT_CONFIRM_SECONDS - CHAT_READ_SECONDS)) {
+            return; // suite d'un double clic : l'avertissement vient de partir
+        }
+        boolean confirmed = left > 0;
         if (confirmed) {
             pending.remove(player.getUniqueId(), chat);
         }
@@ -128,7 +123,7 @@ public final class QuestChanges implements Listener {
                     "%job_type%", jobType,
                     "%old%", plugin.getConfigManager().plainText(change.before().getTemplate().getDisplayName()),
                     "%new%", plugin.getConfigManager().plainText(change.after().getTemplate().getDisplayName()));
-                plugin.getConfigManager().playSound(player, "quest_change_sound", "ITEM_BOOK_PAGE_TURN:0.8:1.0");
+                plugin.getConfigManager().playSound(player, "quest_change_sound");
                 plugin.getMenuManager().openJobsMenu(player);
             }
             case NEEDS_CONFIRMATION -> ask(player, type, change.before());
@@ -142,7 +137,7 @@ public final class QuestChanges implements Listener {
 
     private void refuse(Player player, String key, String jobType) {
         plugin.getMessages().sendPlayerMessage(player, key, "%job_type%", jobType);
-        plugin.getConfigManager().playSound(player, "shop_refused_sound", "ENTITY_VILLAGER_NO:0.6:1.0");
+        plugin.getConfigManager().playSound(player, "shop_refused_sound");
     }
 
     // ------------------------------------------------------------------ confirmation
@@ -154,15 +149,15 @@ public final class QuestChanges implements Listener {
         String[] replacements = {"%percent%", percent, "%job_name%", questName, "%job_type%", jobType};
         if (!dialogSupported(player)) {
             pending.put(player.getUniqueId(), new Pending(null, type, quest.getTemplate().getId(),
-                System.nanoTime() + CHAT_CONFIRM_SECONDS * 1_000_000_000L));
+                System.nanoTime() + CHAT_CONFIRM_SECONDS * SECOND));
             plugin.getMessages().sendPlayerMessage(player, "jobs.quest_change_confirm_chat", replacements);
-            plugin.getConfigManager().playSound(player, "quest_change_warning_sound", "BLOCK_NOTE_BLOCK_BASS:0.7:0.8");
+            plugin.getConfigManager().playSound(player, "quest_change_warning_sound");
             return;
         }
         byte[] bytes = new byte[12];
         RANDOM.nextBytes(bytes);
         String token = HexFormat.of().formatHex(bytes);
-        Pending ticket = new Pending(token, type, quest.getTemplate().getId(), System.nanoTime() + DIALOG_SECONDS * 1_000_000_000L);
+        Pending ticket = new Pending(token, type, quest.getTemplate().getId(), System.nanoTime() + DIALOG_SECONDS * SECOND);
         Dialog dialog;
         try {
             dialog = build(token, replacements);
@@ -172,7 +167,7 @@ public final class QuestChanges implements Listener {
         }
         pending.put(player.getUniqueId(), ticket);
         player.closeInventory();
-        plugin.getConfigManager().playSound(player, "quest_change_warning_sound", "BLOCK_NOTE_BLOCK_BASS:0.7:0.8");
+        plugin.getConfigManager().playSound(player, "quest_change_warning_sound");
         UUID id = player.getUniqueId();
         // au tick suivant, le temps que le menu se ferme
         plugin.getServer().getScheduler().runTask(plugin, () -> {
@@ -189,17 +184,9 @@ public final class QuestChanges implements Listener {
     }
 
     private boolean dialogSupported(Player player) {
-        if (blindness == null || !plugin.getConfigManager().getRawConfig().getBoolean("general.quest_change_dialog", true)) {
-            return false;
-        }
-        try {
-            if (!plugin.getServer().getPluginManager().isPluginEnabled("ViaVersion")) {
-                return true;
-            }
-            return ViaSupport.protocol(player) >= plugin.getConfigManager().getRawConfig().getInt("general.dialog_min_protocol", 771);
-        } catch (RuntimeException | LinkageError e) {
-            return false;
-        }
+        ConfigurationSection config = plugin.getConfigManager().getRawConfig();
+        return config.getBoolean("general.quest_change_dialog") && (!plugin.getServer().getPluginManager().isPluginEnabled("ViaVersion")
+            || ViaSupport.protocol(player) >= config.getInt("general.dialog_min_protocol"));
     }
 
     private Dialog build(String token, String... replacements) {
@@ -224,9 +211,6 @@ public final class QuestChanges implements Listener {
 
     private String text(String key, String... replacements) {
         String raw = plugin.getMessages().getRawMessage(key);
-        if (raw == null) {
-            raw = "";
-        }
         for (int i = 0; i + 1 < replacements.length; i += 2) {
             raw = raw.replace(replacements[i], replacements[i + 1]);
         }
@@ -248,7 +232,7 @@ public final class QuestChanges implements Listener {
         }
         Player player = game.getPlayer();
         String value = id.value();
-        if (plugin.getServer().isPrimaryThread()) {
+        if (SHJobs.onServerThread()) {
             reply(player, value);
         } else {
             plugin.getServer().getScheduler().runTask(plugin, () -> reply(player, value));
@@ -265,14 +249,12 @@ public final class QuestChanges implements Listener {
             || !pending.remove(player.getUniqueId(), ticket)) {
             return; // pas de fenêtre attendue, ou une ancienne : clic ignoré
         }
-        if (blindness != null) {
-            blindness.close(player);
-        }
+        blindness.close(player);
         if (System.nanoTime() - ticket.expiresAt() >= 0 || !"oui".equals(parts[2])) {
             plugin.getMenuManager().openJobsMenu(player);
             return;
         }
-        PlayerData playerData = plugin.getPlayerCache().getPlayerData(player.getUniqueId());
+        PlayerData playerData = plugin.getPlayerCache().getLoadedData(player.getUniqueId());
         if (playerData == null) {
             return;
         }

@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHJobs.shop;
 
 import org.Cry_Legende.sHJobs.SHJobs;
+import org.Cry_Legende.sHJobs.utils.AtomicFiles;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -9,7 +10,6 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
@@ -89,14 +89,14 @@ public final class DailyLimits {
         return kind == Kind.BOUGHT ? item.getPurchaseLimitPerDay() : item.getSellLimitPerDay();
     }
 
-    public int used(UUID player, String itemId, Kind kind) {
+    public synchronized int used(UUID player, String itemId, Kind kind) {
         roll();
         int[] c = counts.getOrDefault(player, Map.of()).get(itemId);
         return c == null ? 0 : c[kind.ordinal()];
     }
 
     /** Unités achetées ou revendues aujourd'hui par le joueur, tous articles confondus. */
-    public int totalUsed(UUID player, Kind kind) {
+    public synchronized int totalUsed(UUID player, Kind kind) {
         roll();
         int total = 0;
         for (int[] c : counts.getOrDefault(player, Map.of()).values()) {
@@ -106,7 +106,7 @@ public final class DailyLimits {
     }
 
     /** Unités encore autorisées aujourd'hui ({@link Integer#MAX_VALUE} si l'article n'a pas de limite). */
-    public int remaining(UUID player, ShopItem item, Kind kind) {
+    public synchronized int remaining(UUID player, ShopItem item, Kind kind) {
         int limit = limit(item, kind);
         if (limit <= 0) {
             return Integer.MAX_VALUE;
@@ -114,7 +114,7 @@ public final class DailyLimits {
         return Math.max(0, limit - used(player, item.getId(), kind));
     }
 
-    public void add(UUID player, String itemId, Kind kind, int amount) {
+    public synchronized void add(UUID player, String itemId, Kind kind, int amount) {
         if (amount <= 0) {
             return;
         }
@@ -125,9 +125,11 @@ public final class DailyLimits {
 
     /**
      * Remet à zéro les compteurs d'achat et de revente du jour d'un joueur, pour un article ({@code itemId}) ou pour
-     * tous ({@code itemId} nul). Le futur rend le nombre d'articles remis à zéro.
+     * tous ({@code itemId} nul).
+     *
+     * @return le nombre d'articles remis à zéro
      */
-    public CompletableFuture<Integer> reset(UUID player, String itemId) {
+    public synchronized int reset(UUID player, String itemId) {
         roll();
         int cleared = 0;
         Map<String, int[]> perItem = counts.get(player);
@@ -145,7 +147,7 @@ public final class DailyLimits {
         if (cleared > 0) {
             scheduleSave();
         }
-        return CompletableFuture.completedFuture(cleared);
+        return cleared;
     }
 
     private void scheduleSave() {
@@ -156,25 +158,19 @@ public final class DailyLimits {
         plugin.getServer().getScheduler().runTaskLater(plugin, this::save, SAVE_DELAY_TICKS);
     }
 
-    /** Compteurs pris sur le fil principal, fichier écrit par le fil des fichiers du plugin. */
-    private void save() {
+    /** Compteurs pris maintenant, fichier écrit par le fil des fichiers du plugin. */
+    private synchronized void save() {
         saveScheduled = false;
         String text = fileText();
-        if (text != null) {
-            plugin.fileWriter().execute(() -> write(text));
-        }
+        plugin.fileWriter().execute(() -> write(text));
     }
 
     /** Écrit le fichier tout de suite (arrêt du plugin). */
-    public void saveNow() {
-        saveScheduled = false;
-        String text = fileText();
-        if (text != null) {
-            write(text);
-        }
+    public synchronized void saveNow() {
+        write(fileText());
     }
 
-    /** Contenu de daily_limits.yml. Fil principal. */
+    /** Contenu de daily_limits.yml. */
     private String fileText() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("day", day);
@@ -190,7 +186,7 @@ public final class DailyLimits {
 
     private void write(String text) {
         try {
-            java.nio.file.Files.writeString(file.toPath(), text, java.nio.charset.StandardCharsets.UTF_8);
+            AtomicFiles.write(file, text);
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, "Impossible d'enregistrer daily_limits.yml", e);
         }
