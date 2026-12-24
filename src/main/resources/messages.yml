@@ -1,5 +1,7 @@
-# SHJobs - Fichier des Messages (messages.yml)
+# SHJobs : textes du chat, de la boutique et des placeholders. Codes couleur &, placeholders PlaceholderAPI acceptés.
+# Un texte vide ("") n'envoie rien. Une ligne absente reprend le texte d'origine du plugin. Rechargé par /shjobs reload.
 
+# Ajouté devant chaque message du chat ; %plugin_prefix% le reprend dans un texte.
 plugin_prefix: ""
 
 # --- Messages Communs ---
@@ -26,7 +28,7 @@ admin:
   # Placé entre deux sous-commandes dans %subs%
   usage_separator: "&7|&e"
   reloaded: "&7&l« &a&lSH &8&l» &7Configuration de SHJobs rechargée &aavec succès&7."
-  # %file% : fichier en erreur, %error% : première ligne de l'erreur
+  # %file% : fichier en erreur, %error% : ce qui ne va pas, avec sa ligne
   reload_failed: "&7&l« &c&lSH &8&l» &7Rechargement annulé, erreur dans &c%file% &7: &c%error%&7. L'ancienne configuration reste active."
   reload_database_failed: "&7&l« &6&lSH &8&l» &7Les nouveaux réglages de &6database &7sont inutilisables : la connexion précédente est conservée."
   daily_reset_forced: "&7&l« &a&lSH &8&l» &7Reset journalier des jobs et de la boutique &aforcé&7."
@@ -49,7 +51,6 @@ admin:
     success_all: "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro (&a%count% article(s)&7)."
     success_item: "&7&l« &a&lSH &8&l» &7Limites du jour de &a%player% &7remises à zéro pour &a%item_id%&7."
     nothing: "&7&l« &e&lSH &8&l» &a%player% &7n'a entamé aucune limite aujourd'hui."
-    failure: "&7&l« &c&lSH &8&l» &7Remise à zéro impossible pour &c%player% &7(voir la console)."
   exp:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs exp <give|remove|set> <joueur> <métier> <montant>"
     give:
@@ -77,7 +78,7 @@ admin:
   playerinfo:
     usage: "&7&l« &c&lSH &8&l» &7Usage: &c/shjobs playerinfo <joueur>"
     header: "&7&l« &6&lSH &8&l» &fInformation métiers &8| &e%player%"
-    points: "&7JobsCoins: &e%points%"
+    points: "&7JobsPoints: &e%points%"
     job_entry: "&e%job_type%&7: Niv. &e%level% &7| XP Totale: &e%exp% &7| Prog.: (&e%exp_progress%&7)"
     # Quêtes du jour du joueur, une ligne chacune : %job_type%, %name%, %id%, %progress% (fait/total par objectif),
     # %changed% (quest_changed_mark si le joueur l'a obtenue par un changement).
@@ -120,11 +121,10 @@ admin:
     save_success: "&7&l« &a&lSH &8&l» &7L'item a été sauvegardé avec succès."
     save_failure: "&7&l« &c&lSH &8&l» &7Erreur lors de la sauvegarde de l'item avec l'ID '&c%id%&7'."
 
-# --- Messages pour les Joueurs ---
-# player:
+# --- Messages au joueur modifié par une commande du staff ---
+# Vides : rien n'est dit. Exemple :
 #   exp_changed_by_admin: "&7&l« &e&lSH &8&l» &7Votre expérience en &e%job_type%&7 a été modifiée par un administrateur (&e%action%&7)."
-#   level_changed_by_admin: "&7&l« &e&lSH &8&l» &7Votre niveau en &e%job_type%&7 a été défini à &e%level%&7 par un administrateur."
-#   points_changed_by_admin: "&7&l« &e&lSH &8&l» &7Vos points de métier ont été modifiés par un administrateur (&e%action%&7)."
+# Variables : %job_type%, %action% (give, remove, set), %level% pour level_changed_by_admin.
 player:
   exp_changed_by_admin: ""
   level_changed_by_admin: ""
@@ -135,20 +135,15 @@ menu:
   config_not_found: "&7&l« &c&lSH &8&l» &7La configuration du menu '&c%menu%&7' n'a pas pu être chargée."
   loading_data: "&7&l« &e&lSH &8&l» &7Chargement de vos données de métier, veuillez patienter..."
   population_error: "&7&l« &c&lSH &8&l» &7Le menu '&c%menu%&7' n'a pas pu être affiché."
-  item_section_missing: "&cErreur : section de l'item introuvable"
   placeholder_job_empty: "&cEmplacement de Job Vide"
   placeholder_job_unavailable: "&cJob Non Disponible"
   placeholder_job_invalid: "&cMétier Invalide"
   placeholder_shop_unavailable: "&7Article Indisponible"
   placeholder_shop_empty: "&7Emplacement Vide"
   placeholder_shop_lore: "&cCet article n'est pas disponible actuellement."
-  # %shjobs_player_points% de l'objet d'informations quand les données du joueur ne sont pas encore lues.
-  points_unavailable: "N/A"
 
 # --- Messages des Jobs ---
 jobs:
-  # Objectif atteint d'une quête qui en a encore d'autres à finir (rien pour le dernier : la fin de quête suffit).
-  # %objective_name% objectif, %job_name% quête, %job_type% métier, %remaining% objectifs restants.
   # Changement de la quête en cours depuis /jobs (config.yml : general.quest_changes_per_job). %job_type% métier,
   # %old% quête rendue, %new% quête reçue.
   quest_changed: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7quête &f%old% &7remplacée par &a%new%&7."
@@ -164,10 +159,13 @@ jobs:
     cancel: "&aGarder ma quête"
   # Même avertissement dans le chat pour un client trop ancien pour la fenêtre : un 2e clic dans les 15 secondes change la quête.
   quest_change_confirm_chat: "&7&l« &6&lSH &8&l» &7Vous avez déjà fait &e%percent% % &7de &e%job_name%&7. Cliquez encore dans les 15 secondes pour la changer quand même &8(la progression sera perdue)&7."
+  # Quête remplacée par le staff (/shjobs replacequest). %job_type% métier, %job_name% quête reçue.
+  quest_replaced: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7le staff a remplacé votre quête par &e%job_name% &7(/jobs)"
   # Quêtes l'une après l'autre : quête suivante ouverte, après le bloc de fin de quête. %job_type% métier,
   # %job_name% quête ouverte, %number%/%total% sa place dans les quêtes du métier.
-  quest_replaced: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7le staff a remplacé votre quête par &e%job_name% &7(/jobs)"
   next_quest_open: "&7&l« &a&lSH &8&l» &aMétier %job_type% &8• &7quête suivante &e%job_name% &8(&e%number%&7/&e%total%&8) &7(/jobs)"
+  # Objectif atteint d'une quête qui en a encore d'autres à finir (rien pour le dernier : la fin de quête suffit).
+  # %objective_name% objectif, %job_name% quête, %job_type% métier, %remaining% objectifs restants.
   objective_completed: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, encore &a%remaining% &7pour finir &a%job_name%&7."
   # Même chose quand il n'en reste plus qu'un.
   objective_completed_one_left: "&7&l« &a&lSH &8&l» &7Objectif &a%objective_name% &7atteint, plus qu'un pour finir &a%job_name%&7."
@@ -181,10 +179,7 @@ jobs:
   # Couleur du nombre fait d'un objectif (%obj_progress%) dans le menu des métiers : objectif atteint, en cours.
   objective_color_done: "&a"
   objective_color_in_progress: "&e"
-  status_completed: "&aTerminé"
-  status_inprogress: "&eEn cours"
-  status_completed_short: "&a✔"
-  status_inprogress_short: "&e⏳"
+  # Métier au niveau maximum : %job_exp_progress% et %job_exp_bar% du menu, puis version courte des placeholders.
   exp_max_level: "&eNiveau Max"
   exp_max_level_short: "&eMAX"
   exp_bar_full: "&a||||||||||||||||||||"
@@ -211,8 +206,10 @@ shop:
   level_too_low: "&7&l« &c&lSH &8&l» &7Vous devez être niveau &c%required_level%&7 en &c%job_name%&7 pour acheter ceci."
   purchase_successful: "&7&l« &a&lSH &8&l» &7Vous avez acheté &a%item_name% &7pour &a%cost% points &7!"
   purchase_successful_quantity: "&7&l« &a&lSH &8&l» &7Vous avez acheté &a%amount%x %item_name% &7pour &a%cost% points &7!"
-  lore_requirement_job: "&eRequiert: &7Niveau %level% %job_name%"
-  lore_requirement_job_unmet: "&cRequiert: &7Niveau %level% %job_name%"
+  # Article dont une commande n'existe pas (plugin arrêté) : refusé avant de prendre les points. %item_name%
+  purchase_unavailable: "&7&l« &c&lSH &8&l» &7%item_name% &7n'est &cpas disponible &7pour le moment."
+  # Une commande de l'article a échoué : les points de ce qui manque sont rendus. %item_name%
+  purchase_failed: "&7&l« &c&lSH &8&l» &7%item_name% &7n'a pas pu être remis, &cvos points sont rendus&7."
   lore_status_not_enough_points: "&cPas assez de points !"
   # Limites quotidiennes (purchase_limit_per_day / sell_limit_per_day dans config.yml). %used% %limit% %item_name%
   purchase_limit_reached: "&7&l« &c&lSH &8&l» &7Limite atteinte : &c%limit% achat(s) &7de %item_name% &7par jour. Revenez après la prochaine rotation."
@@ -224,9 +221,6 @@ shop:
   lore_sell_limit: "&8• &7Reventes aujourd'hui : &f%used%&7/&f%limit%"
   # %required_level% niveau demandé, %job_name% métier.
   lore_status_level_required: "&cNiveau %required_level% %job_name% &crequis."
-  lore_status_can_purchase: "&eCliquez pour acheter !"
-  already_purchased_today: "&7&l« &c&lSH &8&l» &7Vous avez déjà acheté l'article '&c%item_name%&7' aujourd'hui."
-  lore_status_already_purchased: "&cDéjà acheté aujourd'hui !"
   sell_successful: "&7&l« &a&lSH &8&l» &7Vous avez vendu &a%item_name% &7pour &a%points% points&7!"
   sell_all_successful: "&7&l« &a&lSH &8&l» &7Vous avez vendu &a%amount%x %item_name% &7pour &a%points% points&7!"
   not_sellable: "&7&l« &c&lSH &8&l» &7Cet article n'est pas vendable."

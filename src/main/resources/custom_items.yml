@@ -1,8 +1,7 @@
 # Objets repris par la boutique des métiers (sell_item_id de config.yml).
 # Enregistrez-en un avec /shjobs customitem save <id> en tenant l'objet en main.
 # Format de Paper (schema_version: 1) : id, count et chaque composant en SNBT, avec la DataVersion du jeu qui
-# l'a écrit ; Paper met l'objet à jour seul aux versions suivantes. Une entrée ajoutée à l'ancien format de
-# Bukkit (v: et meta:) est lue telle quelle et passe à ce format au démarrage suivant.
+# l'a écrit ; Paper met l'objet à jour seul aux versions suivantes. Rechargé par /shjobs reload.
 
 items:
   hopper:

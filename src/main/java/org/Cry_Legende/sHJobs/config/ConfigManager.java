@@ -10,20 +10,17 @@ import org.Cry_Legende.sHJobs.utils.SoundUtil;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.logging.Level;
 
 public class ConfigManager {
 
@@ -35,7 +32,8 @@ public class ConfigManager {
     };
 
     private final SHJobs plugin;
-    private FileConfiguration config;
+    // Remplacée d'un coup au rechargement : lue aussi par les fils de région (points d'une quête) et PlaceholderAPI
+    private volatile YamlConfiguration config;
 
     // Config values
     private String storageType;
@@ -45,12 +43,12 @@ public class ConfigManager {
     private String mysqlUsername;
     private String mysqlPassword;
     private boolean mysqlUseSSL;
-    private LocalTime dailyResetTime;
+    private volatile LocalTime dailyResetTime;
 
     private String defaultXpFormula;
     private String levelUpSound;
     private String levelUpMilestoneSound;
-    private int defaultMaxLevel;
+    private volatile int defaultMaxLevel;
     // general.progress_actionbar : barre d'action au passage des seuils d'un objectif de quête du jour
     private volatile boolean progressBarEnabled = true;
     private volatile int[] progressBarThresholds = {25, 50, 75};
@@ -59,10 +57,11 @@ public class ConfigManager {
     private int shiftPurchaseQuantity = 64;
     private int saveIntervalSeconds = 60;
     private volatile int levelTableRetrySeconds = 30;
-    private Map<JobType, String> jobSpecificXpFormulas;
-    private Map<JobType, Integer> jobSpecificMaxLevels;
-    private Map<JobType, Map<Integer, Long>> jobSpecificFixedExp;
-    private Map<Integer, Long> defaultFixedExp = Map.of(); // experience.default_exp_per_level, pour tous les métiers
+    // Remplacés d'un coup au rechargement, jamais modifiés sur place : lus depuis tous les fils
+    private volatile Map<JobType, String> jobSpecificXpFormulas = Map.of();
+    private volatile Map<JobType, Integer> jobSpecificMaxLevels = Map.of();
+    private volatile Map<JobType, Map<Integer, Long>> jobSpecificFixedExp = Map.of();
+    private volatile Map<Integer, Long> defaultFixedExp = Map.of(); // experience.default_exp_per_level, pour tous les métiers
     // XP de chaque étape et XP cumulée par métier, calculées une fois au chargement (indexées par ordinal du métier puis
     // par niveau) : un placeholder ou un gain d'XP ne refait aucun calcul. Remplacées d'un coup au rechargement.
     private volatile long[][] expSteps = new long[0][];
@@ -71,60 +70,36 @@ public class ConfigManager {
     /** Niveau maximal accepté (au-delà, la table d'XP serait inutilement grande). */
     private static final int LEVEL_CAP = 100_000;
 
+    /** Premier chargement : un fichier illisible laisse les réglages du jar, sans ses quêtes ni ses articles d'exemple. */
     public ConfigManager(SHJobs plugin) {
         this.plugin = plugin;
-        loadConfig();
-    }
-
-    /**
-     * Premier chargement : config.yml est créé depuis le jar s'il manque et reçoit les options nouvelles du jar. Un
-     * fichier illisible laisse les valeurs du jar.
-     */
-    private void loadConfig() {
+        YamlConfiguration first;
         try {
-            this.config = FichierConfig.charger(plugin, "config.yml", CONTENUS);
+            first = read();
         } catch (IOException | InvalidConfigurationException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not load config.yml, the values of the jar apply.", e);
-            this.config = valeursDuJar();
+            plugin.getLogger().severe(e.getMessage() + ". No quest and no shop item until it is fixed (/shjobs reload).");
+            first = new YamlConfiguration();
+            first.setDefaults(plugin.jarFile("config.yml"));
         }
-        loadValues();
+        apply(first);
     }
 
-    /** Relit config.yml (options nouvelles du jar ajoutées) ; un fichier illisible garde la configuration en cours. */
-    public void reloadConfig() {
-        try {
-            this.config = FichierConfig.charger(plugin, "config.yml", CONTENUS);
-        } catch (IOException | InvalidConfigurationException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not reload config.yml, the current configuration is kept.", e);
-            return;
-        }
-        loadValues();
-        plugin.getLogger().fine("config.yml reloaded.");
+    /** config.yml, créé depuis le jar s'il manque et complété par ses options nouvelles. */
+    public YamlConfiguration read() throws IOException, InvalidConfigurationException {
+        return FichierConfig.charger(plugin, "config.yml", CONTENUS);
     }
 
-    /** Configuration vide dont les valeurs par défaut sont le config.yml du jar. */
-    private YamlConfiguration valeursDuJar() {
-        YamlConfiguration vide = new YamlConfiguration();
-        try (InputStream in = plugin.getResource("config.yml")) {
-            if (in != null) {
-                vide.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
-            }
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not read the default config.yml of the jar.", e);
-        }
-        return vide;
-    }
+    public void apply(YamlConfiguration read) {
+        this.config = read;
+        storageType = config.getString("database.type").toUpperCase(Locale.ROOT);
+        mysqlHost = config.getString("database.mysql.host");
+        mysqlPort = config.getInt("database.mysql.port");
+        mysqlDatabase = config.getString("database.mysql.database");
+        mysqlUsername = config.getString("database.mysql.username");
+        mysqlPassword = config.getString("database.mysql.password");
+        mysqlUseSSL = config.getBoolean("database.mysql.useSSL");
 
-    private void loadValues() {
-        storageType = config.getString("database.type", "SQLITE").toUpperCase();
-        mysqlHost = config.getString("database.mysql.host", "localhost");
-        mysqlPort = config.getInt("database.mysql.port", 3306);
-        mysqlDatabase = config.getString("database.mysql.database", "shjobs");
-        mysqlUsername = config.getString("database.mysql.username", "user");
-        mysqlPassword = config.getString("database.mysql.password", "password");
-        mysqlUseSSL = config.getBoolean("database.mysql.useSSL", false);
-
-        String resetTimeStr = config.getString("general.daily_reset_time", "00:00");
+        String resetTimeStr = config.getString("general.daily_reset_time");
         try {
             dailyResetTime = LocalTime.parse(resetTimeStr);
         } catch (DateTimeParseException e) {
@@ -132,24 +107,24 @@ public class ConfigManager {
             dailyResetTime = LocalTime.MIDNIGHT;
         }
 
-        defaultXpFormula = config.getString("experience.default_xp_formula", "1000 + %level% * 100"); // Exemple simple
-        defaultMaxLevel = config.getInt("experience.default_max_level", 50);
-        levelUpSound = config.getString("general.level_up_sound", "ENTITY_PLAYER_LEVELUP:0.5:1.0");
-        levelUpMilestoneSound = config.getString("general.level_up_milestone_sound", "UI_TOAST_CHALLENGE_COMPLETE:0.5:1.0");
+        defaultXpFormula = config.getString("experience.default_xp_formula");
+        defaultMaxLevel = config.getInt("experience.default_max_level");
+        levelUpSound = config.getString("general.level_up_sound");
+        levelUpMilestoneSound = config.getString("general.level_up_milestone_sound");
 
-        progressBarEnabled = config.getBoolean("general.progress_actionbar.enabled", true);
+        progressBarEnabled = config.getBoolean("general.progress_actionbar.enabled");
         progressBarThresholds = config.isList("general.progress_actionbar.thresholds")
             ? ProgressMilestones.sanitize(config.getIntegerList("general.progress_actionbar.thresholds"))
             : new int[]{25, 50, 75};
-        progressBarMinAmount = Math.max(1, config.getInt("general.progress_actionbar.min_amount", 4));
+        progressBarMinAmount = Math.max(1, config.getInt("general.progress_actionbar.min_amount"));
         leaderboardUpdateMinutes = Math.max(1, config.getInt("general.leaderboard_update_minutes"));
         shiftPurchaseQuantity = Math.max(1, config.getInt("general.shift_purchase_quantity"));
-        saveIntervalSeconds = Math.max(10, config.getInt("general.save_interval_seconds", 60));
-        levelTableRetrySeconds = Math.max(5, config.getInt("general.level_table_retry_seconds", 30));
+        saveIntervalSeconds = Math.max(10, config.getInt("general.save_interval_seconds"));
+        levelTableRetrySeconds = Math.max(5, config.getInt("general.level_table_retry_seconds"));
 
-        jobSpecificXpFormulas = new HashMap<>();
-        jobSpecificMaxLevels = new HashMap<>();
-        jobSpecificFixedExp = new HashMap<>();
+        Map<JobType, String> formulas = new EnumMap<>(JobType.class);
+        Map<JobType, Integer> maxLevels = new EnumMap<>(JobType.class);
+        Map<JobType, Map<Integer, Long>> fixedExp = new EnumMap<>(JobType.class);
         defaultFixedExp = readFixedExp(config.getConfigurationSection("experience.default_exp_per_level"), "experience.default_exp_per_level");
 
         ConfigurationSection jobsExpSection = config.getConfigurationSection("experience.jobs");
@@ -162,15 +137,18 @@ public class ConfigManager {
                 }
                 JobType jobType = jobTypeOpt.get();
 
-                jobSpecificXpFormulas.put(jobType, jobsExpSection.getString(jobKey + ".xp_formula", defaultXpFormula));
-                jobSpecificMaxLevels.put(jobType, jobsExpSection.getInt(jobKey + ".max_level", defaultMaxLevel));
+                formulas.put(jobType, jobsExpSection.getString(jobKey + ".xp_formula", defaultXpFormula));
+                maxLevels.put(jobType, jobsExpSection.getInt(jobKey + ".max_level", defaultMaxLevel));
 
                 Map<Integer, Long> fixedMap = readFixedExp(jobsExpSection.getConfigurationSection(jobKey + ".exp_per_level"), jobKey + ".exp_per_level");
                 if (!fixedMap.isEmpty()) {
-                    jobSpecificFixedExp.put(jobType, fixedMap);
+                    fixedExp.put(jobType, fixedMap);
                 }
             }
         }
+        jobSpecificXpFormulas = formulas;
+        jobSpecificMaxLevels = maxLevels;
+        jobSpecificFixedExp = fixedExp;
         buildExpTables();
     }
 
@@ -322,12 +300,9 @@ public class ConfigManager {
         return levelUpMilestoneSound;
     }
 
-    /**
-     * Joue au joueur le son « general.<cle> » de config.yml (format SON[:volume[:hauteur]], vide = aucun son).
-     * « fallback » sert si la clé manque du fichier.
-     */
-    public void playSound(Player player, String key, String fallback) {
-        SoundUtil.play(player, config.getString("general." + key, fallback));
+    /** Joue au joueur le son « general.<cle> » de config.yml (format SON[:volume[:hauteur]], vide = aucun son). */
+    public void playSound(Player player, String key) {
+        SoundUtil.play(player, config.getString("general." + key));
     }
 
     /** Barre d'action de progression active (general.progress_actionbar.enabled) et au moins un seuil. */
@@ -376,7 +351,8 @@ public class ConfigManager {
         return dailyResetTime;
     }
 
-    public FileConfiguration getRawConfig() {
+    /** Configuration lue ; une option absente du fichier prend sa valeur du jar. */
+    public YamlConfiguration getRawConfig() {
         return config;
     }
 
@@ -392,12 +368,15 @@ public class ConfigManager {
      * Écrit une ligne dans SHLogs à partir de l'entrée {@code logs.<key>} de config.yml ({@code file} et {@code format}).
      * Les paires de {@code replacements} remplacent les variables du format.
      */
-    public void writeLog(String key, String defaultFile, String defaultFormat, String... replacements) {
-        String line = config.getString("logs." + key + ".format", defaultFormat);
+    public void writeLog(String key, String... replacements) {
+        String line = config.getString("logs." + key + ".format");
+        if (line == null) {
+            return;
+        }
         for (int i = 0; i + 1 < replacements.length; i += 2) {
             line = line.replace(replacements[i], replacements[i + 1]);
         }
-        ActionLog.write(plugin, config.getString("logs." + key + ".file", defaultFile), line);
+        ActionLog.write(plugin, config.getString("logs." + key + ".file"), line);
     }
 
     /** Texte venant de la config (codes & ou §) sans les codes couleur, pour une ligne de log. */
@@ -405,25 +384,13 @@ public class ConfigManager {
         return Messages.plain(text);
     }
 
-    public String getJobDisplayName(String jobTypeKey) {
-        return config.getString("job_types." + jobTypeKey.toLowerCase() + ".display_name", jobTypeKey);
-    }
-
     public String getJobDisplayName(JobType jobType) {
-        return config.getString("job_types." + jobType.name().toLowerCase() + ".display_name", jobType.name());
-    }
-
-    public Material getJobIcon(String jobTypeKey) {
-        return jobIcon(jobTypeKey.toLowerCase());
-    }
-
-    public Material getJobIcon(JobType jobType) {
-        return jobIcon(jobType.name().toLowerCase());
+        return config.getString("job_types." + jobType.name().toLowerCase(Locale.ROOT) + ".display_name", jobType.name());
     }
 
     /** Icône du métier (job_types.<métier>.icon), STONE si le nom est inconnu. */
-    private Material jobIcon(String key) {
-        String path = "job_types." + key + ".icon";
+    public Material getJobIcon(JobType jobType) {
+        String path = "job_types." + jobType.name().toLowerCase(Locale.ROOT) + ".icon";
         Material material = NomsJeu.materiau(config.getString(path, "STONE"), plugin.getLogger(), "config.yml " + path);
         return material != null ? material : Material.STONE;
     }

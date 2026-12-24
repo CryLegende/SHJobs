@@ -15,8 +15,8 @@
 #   /shjobs (alias /shjobsadmin, /sja)   Commandes d'administration. Sans aucun droit d'administration, /shjobs se
 #                                        comporte comme /jobs. Sous-commandes :
 #     reload                                                Recharge config.yml (récompenses de palier comprises),
-#                                                           messages.yml, menus.yml et custom_items.yml.
-#                                                           Une erreur de syntaxe annule le rechargement. La base n'est
+#                                                           messages.yml, menus.yml, sources.yml et custom_items.yml.
+#                                                           Un fichier illisible annule le rechargement. La base n'est
 #                                                           rouverte que si database.* a changé ; la rotation du jour et les
 #                                                           joueurs ne sont pas touchés.
 #     list [jobs|shop]                                      Rotation du jour et temps avant la suivante ; avec jobs ou shop,
@@ -28,7 +28,11 @@
 #     playerinfo <joueur>                                   Affiche les informations de métier d'un joueur (alias info).
 #     job change <slot 1-6> [id_job]                        Change un job journalier.
 #     shopitem change <slot 1-6> [id_article]               Change un article de la boutique du jour.
-#     resetdaily                                            Force la rotation des jobs et de la boutique.
+#     resetdaily                                            Force la rotation des jobs et de la boutique. Les achats et
+#                                                           les reventes déjà faits aujourd'hui restent comptés
+#                                                           (resetlimits).
+#     resetdaily <joueur>                                   Refait à neuf les quêtes du jour d'un seul joueur, connecté ou
+#                                                           non.
 #     replacequest <joueur> <quête>                         Remplace une seule quête du jour, pas finie, d'un joueur
 #                                                           connecté ; les autres quêtes et leur progression restent.
 #     resetlimits <joueur> [id_article]                     Remet à zéro les limites d'achat et de revente du jour d'un joueur
@@ -89,9 +93,11 @@
 #   %shjobs_player_job_daily_<slot 1-6>_<n>_name|progress%      Tirage par joueur : n-ième quête du métier (1 = première).
 #   %shjobs_player_daily_done%  %shjobs_player_daily_total%     Quêtes du jour finies et données, tous métiers.
 
-# --- Database Settings ---
+# --- Base de données ---
 database:
-  type: "SQLITE" # Options: SQLITE, MYSQL
+  # SQLITE : fichier database/shjobs_data.db du dossier du plugin. MYSQL : la base réglée dans mysql, pour partager les
+  # métiers entre plusieurs serveurs.
+  type: "SQLITE"
   mysql:
     host: "localhost"
     port: 3306
@@ -99,11 +105,11 @@ database:
     username: "shjobs_user"
     password: "CHANGE_ME"
     useSSL: false
-    # connection_properties: "autoReconnect=true&useUnicode=true&characterEncoding=utf8" # Optional MySQL properties
 
-# --- General Settings ---
+# --- Réglages généraux ---
 general:
-  daily_reset_time: "00:00" # HH:mm format (24-hour clock) for daily jobs and shop reset. Uses server's local time.
+  # Heure de la rotation des quêtes du jour et de la boutique, à l'heure du serveur (hh:mm, de 00:00 à 23:59).
+  daily_reset_time: "00:00"
   # Points de métier en bonus quand un joueur termine toutes les quêtes du jour (0 = désactivé).
   all_daily_jobs_bonus_points: 20
   # Limites quotidiennes par joueur et par article de la boutique (0 = illimité), remises à zéro à la rotation.
@@ -122,7 +128,7 @@ general:
   # hors ligne) quand elle a échoué au démarrage, base injoignable par exemple (5 au moins). Relancée jusqu'à ce qu'elle
   # réussisse, avec un avertissement dans la console à chaque échec.
   level_table_retry_seconds: 30
-  # Sons (charte des sons SkyHand). Format : SON[:volume[:hauteur]], vide = aucun son. Chacun n'est joué qu'au joueur concerné.
+  # Sons (charte des sons SkyHand). Format : SON[:volume[:hauteur]], none = aucun son. Chacun n'est joué qu'au joueur concerné.
   # Niveau de métier gagné, avec son message (messages.yml : rewards.level_up). Il remplace le son de fin de quête.
   level_up_sound: ENTITY_PLAYER_LEVELUP:0.5:1.0
   # Niveau de métier gagné qui est un palier important : un niveau de level_tiers, ou le niveau maximum du métier.
@@ -133,13 +139,15 @@ general:
   shop_sale_sound: ENTITY_EXPERIENCE_ORB_PICKUP:0.35:1.2
   # Achat ou revente refusé : pas assez de points, niveau trop bas, limite du jour atteinte, objet absent.
   shop_refused_sound: ENTITY_VILLAGER_NO:0.6:1.0
+  # Page d'un métier ouverte depuis la boutique.
+  shop_page_sound: ITEM_BOOK_PAGE_TURN:0.8:1.0
   # Barre d'action pendant le travail : quand un objectif de quête du jour passe un seuil (en % de son total), le
   # joueur voit sa progression au-dessus de sa barre d'objets (messages.yml : jobs.progress_actionbar). Une seule
   # fois par seuil, jamais à chaque action, rien à 100 % (le message de fin de quête suffit).
   progress_actionbar:
     # false = aucune barre.
     enabled: true
-    # Seuils en %, de 1 à 99. Liste vide = aucune barre.
+    # Seuils en %, de 1 à 99.
     thresholds:
       - 25
       - 50
@@ -169,15 +177,14 @@ general:
   blind_during_dialogs: true
   dialog_min_protocol: 771
   # Plafond d'achats et de reventes par joueur et par jour, tous articles confondus (0 = aucun plafond), en plus des
-  # limites par article. Remis à zéro à la rotation. 6 et 4 = le plus que faisait un joueur par jour avec la rotation
-  # de 6 articles (novembre-décembre 2026 : 5 achats, 4 reventes).
+  # limites par article. Remis à zéro à la rotation.
   max_purchases_per_day: 6
   max_sales_per_day: 4
   # Sons : quête changée depuis /jobs, avertissement avant de changer une quête avancée.
   quest_change_sound: ITEM_BOOK_PAGE_TURN:0.8:1.0
   quest_change_warning_sound: BLOCK_NOTE_BLOCK_BASS:0.7:0.8
   # Paliers : à partir de ce niveau dans le métier de la quête, ses objectifs et son XP sont multipliés (les points
-  # ne changent pas). Le palier est fixé quand la quête du jour est attribuée. Liste vide = aucun palier.
+  # ne changent pas). Le palier est fixé quand la quête du jour est attribuée. Un multiplicateur de 1 n'a aucun effet.
   # Menu : ligne main_jobs_menu.daily_job_tier_lore de menus.yml.
   level_tiers:
     - level: 20
@@ -186,7 +193,7 @@ general:
       multiplier: 2.0
   # Métiers dont les quêtes ne suivent jamais les paliers : une activité qu'on ne fait pas plus vite avec un plus
   # haut niveau (la pêche) garde les mêmes totaux et la même XP pour tous. Noms : BUCHERON, MINEUR, AGRICULTEUR,
-  # CHASSEUR, ARTISAN, PECHEUR. Liste vide = tous les métiers suivent les paliers.
+  # CHASSEUR, ARTISAN, PECHEUR.
   level_tiers_ignored_jobs:
     - PECHEUR
   # false : un bloc posé par un joueur ne compte pas quand il le recasse (bûche, pierre, pastèque…), seuls les blocs
@@ -230,43 +237,33 @@ logs:
     file: "niveaux"
     format: "%player% -> monte au niveau %level% (%job%)"
 
-# --- Experience & Levels ---
-# XP formulas: numbers, %level%, + - * / and parentheses. %level% is the target level you are trying to reach.
-# Example: To reach level 2, %level% will be 2. XP for level 1 is always 0.
+# --- XP et niveaux ---
 experience:
-  # Default XP progression if not specified per job
-  # default_xp_formula: "1000 + (%level% - 1) * 500" # XP needed to reach %level%
-  default_xp_formula: "100" # XP needed to reach %level%
+  # XP d'une étape, celle qui mène au niveau %level% : nombres, %level%, + - * / et parenthèses. Le niveau 1 ne demande rien.
+  # Exemple : "1000 + (%level% - 1) * 500".
+  default_xp_formula: "100"
+  # Niveau maximal d'un métier.
   default_max_level: 100
-  # XP d'une étape précise pour tous les métiers (niveau visé: XP de l'étape), avant la formule. Un exp_per_level
-  # d'un métier (plus bas) passe avant. Baisser une étape donne tout de suite aux joueurs les niveaux que leur XP
-  # permet déjà (à la connexion ou au /shjobs reload), jamais un niveau en moins.
+  # XP d'une étape précise pour tous les métiers (niveau visé: XP de l'étape), avant la formule. Baisser une étape donne
+  # tout de suite aux joueurs les niveaux que leur XP permet déjà (à la connexion ou au /shjobs reload), jamais un niveau
+  # en moins.
   # Exemple : une quête (50 XP) pour le niveau 2, trois pour le niveau 3, puis la formule dès le niveau 4.
-  # default_exp_per_level:
-  #   2: 50
-  #   4: 150
-
+  #   default_exp_per_level:
+  #     2: 50
+  #     3: 150
+  default_exp_per_level:
+  # Réglages propres à un métier (bucheron, mineur, agriculteur, chasseur, artisan, pecheur), facultatifs : ils passent
+  # avant ceux du dessus.
+  # Exemple :
+  #   jobs:
+  #     bucheron:
+  #       xp_formula: "150"
+  #       max_level: 50
+  #       exp_per_level:
+  #         2: 750
   jobs:
-    bucheron: # Must match a JobType enum key (case-insensitive)
-    # xp_formula: "100"
-    # max_level: 100
-    # Example of fixed XP overrides for specific levels (optional)
-    # exp_per_level:
-    #   2: 750
-    #   3: 1800
-    mineur:
-    # Uses default
-    agriculteur:
-    # Uses default
-    chasseur:
-    # Uses default
-    artisan:
-    # Uses default
-    pecheur:
-    # Uses default
 
-# --- Job Type Definitions ---
-# Used for display names and icons in menus. Keys must match JobType enum.
+# --- Nom et icône des métiers (menus, messages) ---
 job_types:
   bucheron:
     display_name: "&6Bûcheron"
@@ -313,14 +310,21 @@ job_types:
 #           - "give %player% minecraft:bone_meal 32"
 level_rewards:
 
-# --- Job Templates ---
-# Define all possible jobs. 'selection_weight' determines chance of appearing.
-# Placeholders for rewards: %player%, %job_name%
+# --- Quêtes du jour ---
+# Une entrée par quête. Son nom (bucheron_coupe_chene) est son identifiant : le changer fait perdre leur progression aux
+# joueurs qui ont la quête aujourd'hui.
+#   display_name       nom de la quête (codes &).
+#   job_type           métier : BUCHERON, MINEUR, AGRICULTEUR, CHASSEUR, ARTISAN ou PECHEUR.
+#   objectives         un ou plusieurs objectifs, chacun avec type, sa cible (plus bas), amount (total à atteindre) et
+#                      display_name (nom dans le menu). Tous doivent être atteints.
+#   rewards            job_exp (XP du métier), job_points (JobsPoints), commands (commandes lancées par la console),
+#                      message_on_complete et sound_on_complete. Variables : %player%, %job_name%.
+#   selection_weight   chances d'être tirée : une quête à 10 sort deux fois plus souvent qu'une quête à 5.
 #
 # Types d'objectif (type) et leur cible :
 #   BREAK    material (liste possible), required_age pour une culture mûre (blé 7, betterave 3, verrue 3)
-#   PLACE    material
-#   STRIP    material : bûches écorcées (STRIPPED_*)
+#   PLACE    material. Poser et recasser le même bloc compte à chaque fois : à réserver à un bloc qui se perd en le cassant.
+#   STRIP    material : bois écorcés (STRIPPED_OAK_LOG, STRIPPED_OAK_WOOD…), chacun à écrire
 #   CRAFT    item_type : objet fabriqué
 #   SMELT    material : objet récupéré dans un four, un haut fourneau ou un fumoir
 #   FISH     item_type : objet pêché (poisson, trésor, déchet)
@@ -329,7 +333,7 @@ level_rewards:
 #            pour le dernier joueur à avoir cliqué dans l'alambic
 #   SMITH    smith : TRIM (garniture d'armure), UPGRADE (netherite) ou ANY, à la table de forgeron
 #   HARVEST  material : objets cueillis au clic droit (SWEET_BERRIES, GLOW_BERRIES)
-#   WALK     distance en blocs
+#   WALK     sans cible : blocs parcourus à l'horizontale, par n'importe quel moyen (à pied, en élytres, à cheval…)
 #
 # Condition facultative (requirement) : un joueur qui ne la remplit pas reçoit la quête « fallback » à la place quand
 # celle-ci tombe dans la rotation (même métier conseillé, quête faisable par tous). Sert aux quêtes qui demandent un
@@ -347,9 +351,6 @@ job_templates:
   # --- BUCHERON ---
   bucheron_coupe_chene:
     display_name: "&2Coupe de Chêne"
-    description:
-      - "&7Abattez une grande quantité de chênes."
-      - "&7Chêne: %obj_chene_progress%/%obj_chene_total%"
     job_type: "BUCHERON"
     objectives:
       obj_chene:
@@ -366,9 +367,6 @@ job_templates:
 
   bucheron_ecorcage:
     display_name: "&2Écorçage Massif"
-    description:
-      - "&7Écorcez une grande quantité de bûches."
-      - "&7Bois écorcé: %obj_ecorce_progress%/%obj_ecorce_total%"
     job_type: "BUCHERON"
     objectives:
       obj_ecorce:
@@ -390,10 +388,6 @@ job_templates:
   # --- MINEUR ---
   mineur_prospection_base:
     display_name: "&8Prospection Basique"
-    description:
-      - "&7Récupérez des minerais de base."
-      - "&7Charbon: %obj_charbon_progress%/%obj_charbon_total%"
-      - "&7Fer: %obj_fer_progress%/%obj_fer_total%"
     job_type: "MINEUR"
     objectives:
       obj_charbon:
@@ -420,9 +414,6 @@ job_templates:
   # --- AGRICULTEUR ---
   agriculteur_moisson_ble:
     display_name: "&eMoisson de Blé"
-    description:
-      - "&7Récoltez une grande quantité de blé."
-      - "&7Blé: %obj_ble_progress%/%obj_ble_total%"
     job_type: "AGRICULTEUR"
     objectives:
       obj_ble:
@@ -441,9 +432,6 @@ job_templates:
   # --- CHASSEUR ---
   chasseur_chasse_zombies:
     display_name: "&cChasse aux Zombies"
-    description:
-      - "&7Éliminez les hordes de zombies."
-      - "&7Zombies: %obj_zombie_progress%/%obj_zombie_total%"
     job_type: "CHASSEUR"
     objectives:
       obj_zombie:
@@ -459,15 +447,12 @@ job_templates:
   # --- ARTISAN ---
   artisan_boulangerie:
     display_name: "&bBoulangerie"
-    description:
-      - "&7Fabriquez du pain pour la revente ou la consommation."
-      - "&7Pain: %obj_pain_progress%/%obj_pain_total%"
     job_type: "ARTISAN"
     objectives:
       obj_pain:
         type: "CRAFT"
         item_type: "BREAD"
-        amount: 64 # Nécessite 192 blé
+        amount: 64
         display_name: "Fabriquer pain"
     rewards:
       job_exp: 50
@@ -478,9 +463,6 @@ job_templates:
 
   artisan_fonderie_fer:
     display_name: "&bFonderie de Fer"
-    description:
-      - "&7Transformez le minerai brut en lingots."
-      - "&7Lingots fer: %obj_lingots_fer_progress%/%obj_lingots_fer_total%"
     job_type: "ARTISAN"
     objectives:
       obj_lingots_fer:
@@ -498,9 +480,6 @@ job_templates:
   # --- PECHEUR ---
   pecheur_peche_morue:
     display_name: "&9Pêche Morue"
-    description:
-      - "&7Attrapez un grand nombre de morues."
-      - "&7Morues: %obj_morue_progress%/%obj_morue_total%"
     job_type: "PECHEUR"
     objectives:
       obj_morue:
@@ -515,14 +494,23 @@ job_templates:
       sound_on_complete: "ENTITY_PLAYER_LEVELUP:0.5:1.0"
     selection_weight: 10
 
-# --- Shop Items ---
-# Define all possible items for the daily shop.
-# Placeholders for lore: %item_cost%, %required_job_level%, %required_job_name%
-# Placeholders for commands: %player%
-# items_on_purchase : objets remis par le plugin à chaque achat, au format de /give vanilla
-#   (minecraft:diamond_sword[custom_name='x']) suivi d'une quantité facultative. Ce qui ne rentre pas dans
-#   l'inventaire tombe aux pieds du joueur. Un objet inconnu écarte l'article de la boutique (avertissement
-#   dans la console).
+# --- Articles de la boutique ---
+# Une entrée par article. Son nom (entonnoir) est son identifiant, celui de ses limites du jour.
+#   display_name, material, lore         nom, icône et description. Variables de la description : %item_cost%, %player_points%,
+#                                        %sell_points%, %required_job_level%, %required_job_name%. Une ligne avec
+#                                        %sell_points% disparaît d'un article sans revente.
+#   custom_model_data                    facultatif : numéro du modèle de texture de l'icône.
+#   cost                                 prix en JobsPoints.
+#   required_job_type, required_job_level   facultatifs : métier et niveau demandés.
+#   commands_on_purchase                 commandes lancées par la console, une fois par exemplaire acheté. Variable : %player%.
+#                                        Si une commande n'existe pas ou échoue, le joueur est prévenu et garde ses points.
+#   items_on_purchase                    objets remis par le plugin à chaque achat, au format de /give
+#                                        (minecraft:diamond_sword[custom_name='x']) suivi d'une quantité facultative. Ce qui ne
+#                                        rentre pas dans l'inventaire tombe aux pieds du joueur.
+#   selection_weight                     chances d'être tiré dans la rotation du jour (menu avec des SHOP_ITEM_1 à 6).
+#   sellable, sell_points, sell_item_id  revente : l'objet repris est celui de custom_items.yml (/shjobs customitem save).
+#   purchase_limit_per_day, sell_limit_per_day   facultatifs : limites par joueur, à la place de celles de general.
+# Un article sans commande ni objet, ou avec un objet inconnu, n'est pas proposé (avertissement dans la console).
 shop_items:
   entonnoir:
     display_name: "&fEntonnoir"
@@ -595,7 +583,6 @@ shop_items:
   cle_box_ordinaire:
     display_name: "&eClé Ordinaire"
     material: "TRIPWIRE_HOOK"
-    glowing: true
     lore:
       - "&7Ces clés sont obtenables"
       - "&7en votant pour le serveur !"

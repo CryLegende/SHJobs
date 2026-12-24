@@ -1,9 +1,23 @@
-# SHJobs - Configuration des Menus (menus.yml)
+# SHJobs : menus des métiers (/jobs) et de la boutique (/jobs shop). Rechargé par /shjobs reload.
+#
+# Un menu : title (codes &), size (cases, un multiple de 9, 54 au plus), items.
+# Un objet (items.<nom>) :
+#   type                   STATIC et FILLER (décor, bouton), INFO_ITEM (rafraîchi chaque seconde : compte à rebours,
+#                          points), DAILY_JOB_1 à 6 (quêtes du jour), JOB_TYPE_<MÉTIER> (niveau et classement),
+#                          JOB_SHOP_<MÉTIER> et SHOP_ITEM_1 à 6 (boutique).
+#   slot ou slots          case (0 = en haut à gauche), ou liste de cases. Deux objets sur une case : le dernier du
+#                          fichier l'emporte.
+#   material, name, lore   nom et description (codes &, placeholders acceptés).
+#   glowing                reflet d'enchantement. custom_model_data : numéro du modèle de texture.
+#   skull_owner_name       pour PLAYER_HEAD : un pseudo, %player_name% pour le joueur. skull_texture : une texture.
+#   actions.click          actions au clic ; actions.left, right, shift_left, shift_right passent avant pour ce clic :
+#                          [openmenu] main_jobs_menu ou shop_menu, [command] (lancée par le joueur), [consolecommand],
+#                          [message], [sound] SON:volume:hauteur, [close].
 
 menus:
   # --- Menu Principal des Métiers (/jobs) ---
   main_jobs_menu:
-    title: "&8&lMétiers &8| Menu principal" # Titre du GUI, pas un item
+    title: "&8&lMétiers &8| Menu principal"
     size: 54
     # Ligne ajoutée sous les récompenses d'une quête du jour multipliée par un palier (config.yml : general.level_tiers).
     # Variables : %tier_multiplier% (ex. 1,5) et %tier_level% (niveau où le palier commence).
@@ -73,13 +87,52 @@ menus:
         type: "FILLER"
         material: "BLACK_STAINED_GLASS_PANE"
         name: "&r"
-        slots: [0,1,2,3,5,6,7,8,9,12,13,14,17,18,21,22,23,26,27,30,32,35,36,37,38,39,40,41,42,43,44,45,46,47,48,50,51,52,53]
+        slots:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+          - 12
+          - 13
+          - 14
+          - 17
+          - 18
+          - 21
+          - 22
+          - 23
+          - 26
+          - 27
+          - 30
+          - 32
+          - 35
+          - 36
+          - 37
+          - 38
+          - 39
+          - 40
+          - 41
+          - 42
+          - 43
+          - 44
+          - 45
+          - 46
+          - 47
+          - 48
+          - 50
+          - 51
+          - 52
+          - 53
 
       info_item:
         type: "INFO_ITEM"
         slot: 4
         material: "CLOCK"
-        name: "&e&lInformations" # Style référence
+        name: "&e&lInformations"
         lore:
           - ''
           - "&fChaque jour, chaque métier vous donne"
@@ -90,216 +143,188 @@ menus:
           - "&fquand vous le recassez."
           - ""
           - "&8&l« &7Nouvelles quêtes dans:"
-          - "&6%time_until_reset% &8&l»" # Or pour le temps
+          - "&6%time_until_reset% &8&l»"
           - ''
-          - "&7&l« &f&lStatistiques &8&l»" # Style référence
-          - "&8• &7Vos points: &e%shjobs_player_points%" # Style référence
+          - "&7&l« &f&lStatistiques &8&l»"
+          - "&8• &7Vos points: &e%shjobs_player_points%"
           - ''
 
       daily_job_1:
         type: "DAILY_JOB_1"
         slot: 10
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-      daily_job_2: # Appliquer le même style que daily_job_1
+      daily_job_2:
         type: "DAILY_JOB_2"
         slot: 11
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-      daily_job_3: # Appliquer le même style que daily_job_1
+      daily_job_3:
         type: "DAILY_JOB_3"
         slot: 19
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-      daily_job_4: # Appliquer le même style que daily_job_1
+      daily_job_4:
         type: "DAILY_JOB_4"
         slot: 20
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-      daily_job_5: # Appliquer le même style que daily_job_1
+      daily_job_5:
         type: "DAILY_JOB_5"
         slot: 28
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-
-      daily_job_6: # Appliquer le même style que daily_job_1
+      daily_job_6:
         type: "DAILY_JOB_6"
         slot: 29
         material: "WRITABLE_BOOK"
-        name: "&6&lJob: %job_name%" # Or Gras pour le nom du job
+        name: "&6&lJob: %job_name%"
         lore:
           - ''
           - '&8&l« &8ᴍᴇᴛɪᴇʀ %job_type_name% &8&l»'
-          #- ''
-          #- '&7&l« &7Accomplissez chaque jour'
-          #- '&7de jobs pour augmenter le'
-          #- '&7métier %job_type_name% &8&l»'
           - ''
-        objectives_lore_header: "&fObjectifs &8&l»" # Jaune pour l'en-tête
-        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%" # Style info
+        objectives_lore_header: "&fObjectifs &8&l»"
+        objective_line_format: "&8• &7%obj_display_name%: &f%obj_progress%&7/&f%obj_total%"
         rewards_lore:
-          - "&fRécompenses &8&l»" # Jaune pour l'en-tête
+          - "&fRécompenses &8&l»"
           - "&8 • &e+%job_exp_reward% XP de métier"
-          - "&8 • &6+%job_points_reward% JobsPoints" # &b pour Points est ok, ou &e
-        completed_name_format: "&a&l✔ %job_name% (Terminé)" # Vert Gras pour complété
+          - "&8 • &6+%job_points_reward% JobsPoints"
+        completed_name_format: "&a&l✔ %job_name% (Terminé)"
         completed_glowing: true
         completed_lore_add:
           - ""
-          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»" # Vert
+          - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
         placeholder_config:
           material: "PAPER"
-          name: "&c&lJob Indisponible" # Rouge Gras pour indisponible
+          name: "&c&lJob Indisponible"
           lore:
             - ''
-            - "&8&l« &cCe job n'est pas disponible" # Rouge
+            - "&8&l« &cCe job n'est pas disponible"
             - "&cpour le moment. &8&l»"
             - ''
 
-      
-
-      # Les noms des métiers spécifiques (Bucheron, Mineur, etc.) seront probablement définis
-      # par leur `JobType` (ex: `JobType.BUCHERON.getDisplayName()`).
-      # Je vais styliser le lore ici.
+      # Un métier : son nom et son icône viennent de job_types (config.yml). Variables : %job_level%, %job_exp%,
+      # %job_exp_progress% (dans le niveau, sur l'XP requise), %job_exp_bar%, %job_exp_percentage%.
       job_bucheron:
         type: "JOB_TYPE_BUCHERON"
         slot: 15
@@ -460,14 +485,14 @@ menus:
         type: "STATIC"
         slot: 31
         material: "EMERALD"
-        name: "&e&lBoutique des Métiers" # Style référence
+        name: "&e&lBoutique des Métiers"
         lore:
           - ''
           - "&8&l« &7Dépensez vos points de métier"
           - "&7durement gagnés ici ! &8&l»"
           - ''
-          - "&7&o(( &e&oCliquez pour ouvrir &7&o))" # Style référence
-        glowing: false # Vous pouvez le mettre à true pour correspondre à l'émeraude
+          - "&7&o(( &e&oCliquez pour ouvrir &7&o))"
+        glowing: false
         actions:
           click:
             - "[openmenu] shop_menu"
@@ -477,16 +502,15 @@ menus:
           type: "STATIC"
           slot: 49
           material: "PAPER"
-          name: "&c⤾ Retour &7(Clic)" # Style référence (en assumant &C est une faute de frappe pour &c)
+          name: "&c⤾ Retour &7(Clic)"
           lore:
             - ''
-            - "&7&o(( &c&oRetourner au menu précédent &7&o))" # Call to action avec couleur du titre
+            - "&7&o(( &c&oRetourner au menu précédent &7&o))"
           glowing: false
           actions:
             click:
               - "[sound] ITEM_BOOK_PAGE_TURN:0.8:1.0"
               - "[command] guide retour dm open island_more"
-
 
   # --- Boutique des Métiers : choix du métier ---
   # Un item JOB_SHOP_<MÉTIER> par métier ouvre la page de ses articles (shop_job_menu). Sans « material », l'icône
@@ -494,7 +518,7 @@ menus:
   # niveau du joueur permet), %next_level% (niveau du prochain article). lore_next s'ajoute s'il reste un article à
   # débloquer, lore_all_unlocked sinon. Partout : %player_points%, %time_until_reset%, %purchases_today%,
   # %max_purchases%, %sales_today%, %max_sales% (config.yml : general.max_purchases_per_day / max_sales_per_day).
-  # Un menu avec des SHOP_ITEM_1 à 6 à la place montre la rotation des 6 articles du jour, comme avant.
+  # Des objets SHOP_ITEM_1 à SHOP_ITEM_6 à la place montrent la rotation des 6 articles du jour.
   shop_menu:
     title: "&8&lMétiers &8| Boutique"
     size: 45
@@ -503,7 +527,44 @@ menus:
         type: "STATIC"
         material: "BLACK_STAINED_GLASS_PANE"
         name: "&r"
-        slots: [0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,22,26,27,28,29,30,31,32,33,34,35,36,37,38,39,41,42,43,44]
+        slots:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+          - 10
+          - 11
+          - 12
+          - 13
+          - 14
+          - 15
+          - 16
+          - 17
+          - 18
+          - 22
+          - 26
+          - 27
+          - 28
+          - 29
+          - 30
+          - 31
+          - 32
+          - 33
+          - 34
+          - 35
+          - 36
+          - 37
+          - 38
+          - 39
+          - 41
+          - 42
+          - 43
+          - 44
 
       info_item_shop:
         type: "INFO_ITEM"
@@ -643,13 +704,86 @@ menus:
   shop_job_menu:
     title: "&8&lBoutique &8| %job_type_name%"
     size: 54
-    article_slots: [19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43]
+    article_slots:
+      - 19
+      - 20
+      - 21
+      - 22
+      - 23
+      - 24
+      - 25
+      - 28
+      - 29
+      - 30
+      - 31
+      - 32
+      - 33
+      - 34
+      - 37
+      - 38
+      - 39
+      - 40
+      - 41
+      - 42
+      - 43
     items:
       filler_black_glass:
         type: "STATIC"
         material: "BLACK_STAINED_GLASS_PANE"
         name: "&r"
-        slots: [0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,50,51,52,53]
+        slots:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+          - 10
+          - 11
+          - 12
+          - 13
+          - 14
+          - 15
+          - 16
+          - 17
+          - 18
+          - 19
+          - 20
+          - 21
+          - 22
+          - 23
+          - 24
+          - 25
+          - 26
+          - 27
+          - 28
+          - 29
+          - 30
+          - 31
+          - 32
+          - 33
+          - 34
+          - 35
+          - 36
+          - 37
+          - 38
+          - 39
+          - 40
+          - 41
+          - 42
+          - 43
+          - 44
+          - 45
+          - 46
+          - 47
+          - 48
+          - 50
+          - 51
+          - 52
+          - 53
 
       info_item_shop:
         type: "INFO_ITEM"

@@ -32,29 +32,6 @@
         </plugins>
     </build>
 
-    <repositories>
-        <repository>
-            <id>papermc-repo</id>
-            <url>https://repo.papermc.io/repository/maven-public/</url>
-        </repository>
-        <repository>
-            <id>sonatype</id>
-            <url>https://oss.sonatype.org/content/groups/public/</url>
-        </repository>
-        <repository>
-            <id>placeholderapi</id>
-            <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
-        </repository>
-        <repository>
-            <id>viaversion-repo</id>
-            <url>https://repo.viaversion.com</url>
-        </repository>
-        <repository>
-            <id>bg-repo</id>
-            <url>https://repo.bg-software.com/repository/api/</url>
-        </repository>
-    </repositories>
-
     <dependencies>
         <dependency>
             <groupId>org.Cry_Legende</groupId>
@@ -64,7 +41,7 @@
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
         </dependency>
-        <!-- ViaVersion est facultatif : seule la classe gui.ViaSupport s'en sert (fenêtre de confirmation, clients 1.21.6+) -->
+        <!-- ViaVersion est facultatif : la fenêtre de confirmation demande un client 1.21.6 ou plus (ViaSupport du socle) -->
         <dependency>
             <groupId>com.viaversion</groupId>
             <artifactId>viaversion-api</artifactId>
@@ -80,30 +57,24 @@
             <artifactId>placeholderapi</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.mojang</groupId>
-            <artifactId>authlib</artifactId>
-            <version>1.5.21</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
             <groupId>org.Cry_Legende</groupId>
             <artifactId>SHLogs</artifactId>
             <version>2.0</version>
             <scope>provided</scope>
         </dependency>
-        <!-- Facultatif a l'execution (softdepend) : sans lui, les tetes de joueurs n'ont pas de skin -->
         <!-- WildStacker : une pile tuée d'un coup compte chacune de ses créatures (objectif KILL) -->
         <dependency>
             <groupId>com.bgsoftware</groupId>
             <artifactId>WildStackerAPI</artifactId>
         </dependency>
+        <!-- Facultatif : sans SHSkins, les têtes de joueurs n'ont pas de skin -->
         <dependency>
             <groupId>org.Cry_Legende</groupId>
             <artifactId>SHSkins</artifactId>
             <version>3.0</version>
             <scope>provided</scope>
         </dependency>
-        <!-- Tests de la purge sur une vraie base SQLite (le serveur embarque le même pilote) -->
+        <!-- Essais sur une vraie base SQLite (le serveur embarque le même pilote) -->
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>

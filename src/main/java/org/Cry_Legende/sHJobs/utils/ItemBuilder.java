@@ -13,9 +13,7 @@ import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.bukkit.inventory.meta.SkullMeta;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,28 +25,14 @@ import java.util.stream.Collectors;
 @SuppressWarnings("deprecation")
 public class ItemBuilder {
 
-    private ItemStack itemStack;
+    private final ItemStack itemStack;
 
     public ItemBuilder(Material material) {
-        this(material, 1);
-    }
-
-    public ItemBuilder(Material material, int amount) {
-        this.itemStack = new ItemStack(material, amount);
+        this.itemStack = new ItemStack(material);
     }
 
     public ItemBuilder(ItemStack itemStack) {
         this.itemStack = itemStack.clone(); // Cloner pour éviter de modifier l'original
-    }
-
-    public ItemBuilder setMaterial(Material material) {
-        this.itemStack = this.itemStack.withType(material);
-        return this;
-    }
-
-    public ItemBuilder setAmount(int amount) {
-        this.itemStack.setAmount(amount);
-        return this;
     }
 
     public ItemBuilder setName(String name) {
@@ -73,10 +57,6 @@ public class ItemBuilder {
         return this;
     }
 
-    public ItemBuilder setLore(String... lore) {
-        return setLore(Arrays.asList(lore));
-    }
-
     public ItemBuilder addLoreLine(String line) {
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
@@ -88,87 +68,19 @@ public class ItemBuilder {
         return this;
     }
 
-    public ItemBuilder replaceLorePlaceholder(String placeholder, String replacement) {
-        ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null && meta.hasLore()) {
-            List<String> newLore = new ArrayList<>();
-            for (String line : meta.getLore()) {
-                newLore.add(line.replace(placeholder, replacement));
-            }
-            meta.setLore(newLore);
-            itemStack.setItemMeta(meta);
-        }
-        return this;
-    }
-
-    public ItemBuilder replaceAllLorePlaceholders(Map<String, String> placeholders) {
-        ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null && meta.hasLore() && placeholders != null && !placeholders.isEmpty()) {
-            List<String> newLore = new ArrayList<>();
-            for (String line : meta.getLore()) {
-                String currentLine = line;
-                for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-                    currentLine = currentLine.replace(entry.getKey(), entry.getValue());
-                }
-                newLore.add(currentLine);
-            }
-            meta.setLore(newLore);
-            itemStack.setItemMeta(meta);
-        }
-        return this;
-    }
-
-
-    public ItemBuilder addEnchant(Enchantment enchantment, int level, boolean ignoreRestrictions) {
-        ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null) {
-            meta.addEnchant(enchantment, level, ignoreRestrictions);
-            itemStack.setItemMeta(meta);
-        }
-        return this;
-    }
-
+    /** Reflet d'enchantement, sans ligne d'enchantement dans la description. */
     public ItemBuilder setGlowing(boolean glowing) {
-        if (glowing) {
-            addEnchant(Enchantment.INFINITY, 1, true); // Un enchantement commun pour faire briller
-            addItemFlags(ItemFlag.HIDE_ENCHANTS);
-        } else {
-            ItemMeta meta = itemStack.getItemMeta();
-            if (meta != null && meta.hasEnchant(Enchantment.INFINITY) && meta.hasItemFlag(ItemFlag.HIDE_ENCHANTS)) {
-                meta.removeEnchant(Enchantment.INFINITY);
-                // Ne pas retirer HIDE_ENCHANTS si d'autres enchantements cachés sont présents.
-                // C'est une simplification; une gestion plus fine serait nécessaire si on utilise HIDE_ENCHANTS pour autre chose.
-                // Pour l'instant, on assume que ARROW_INFINITE + HIDE_ENCHANTS est uniquement pour le glow.
-                if (!meta.hasEnchants()) { // S'il n'y a plus d'enchantements
-                    meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
-                }
-                itemStack.setItemMeta(meta);
-            }
-        }
-        return this;
-    }
-
-
-    public ItemBuilder addItemFlags(ItemFlag... flags) {
         ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null) {
-            meta.addItemFlags(flags);
-            itemStack.setItemMeta(meta);
-        }
-        return this;
-    }
-
-    public ItemBuilder setUnbreakable(boolean unbreakable) {
-        ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null) {
-            meta.setUnbreakable(unbreakable);
+        if (meta != null && glowing) {
+            meta.addEnchant(Enchantment.INFINITY, 1, true);
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             itemStack.setItemMeta(meta);
         }
         return this;
     }
 
     public ItemBuilder setCustomModelData(int data) {
-        if (data <= 0) return this; // Souvent, 0 signifie pas de custom model data.
+        if (data <= 0) return this; // 0 = pas de modèle
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
             // Le nombre seul, comme l'ancien custom_model_data entier

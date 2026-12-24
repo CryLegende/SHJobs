@@ -58,9 +58,7 @@ public class JobObjective {
             throw new IllegalArgumentException("EntityType cannot be null for KILL action");
         }
         if (action == JobAction.BREW && this.potionType == null) {
-            // Note: Minecraft default potion is AWKWARD, MUNDANE, THICK, or WATER.
-            // We might require a specific effect type.
-            throw new IllegalArgumentException("PotionType cannot be null for BREW action if specific potion is required. Use WATER for any potion if not specific.");
+            throw new IllegalArgumentException("a valid potion_type is needed for BREW");
         }
     }
 
@@ -76,10 +74,6 @@ public class JobObjective {
         return materials;
     }
 
-    public boolean matchesMaterial(Material material) {
-        return materials.contains(material);
-    }
-
     public EntityType getEntityType() {
         return entityType;
     }
@@ -88,25 +82,7 @@ public class JobObjective {
         return potionType;
     }
 
-    public boolean isPotionExtended() {
-        return potionExtended;
-    }
-
-    public boolean isPotionUpgraded() {
-        return potionUpgraded;
-    }
-
-    /**
-     * Potion attendue pour BREW. Depuis 1.20.5 les variantes prolongée et renforcée sont des types à part entière
-     * (LONG_x, STRONG_x) : potion_extended / potion_upgraded de la config y sont ramenés.
-     */
-    public PotionType getRequiredPotionType() {
-        if (action != JobAction.BREW) {
-            return null;
-        }
-        return requiredPotionType;
-    }
-
+    /** Les variantes prolongée et renforcée du jeu (LONG_x, STRONG_x), d'après potion_extended et potion_upgraded de la config. */
     private static PotionType variantOf(PotionType base, boolean extended, boolean upgraded) {
         if (base == null) {
             return null;
@@ -162,10 +138,6 @@ public class JobObjective {
         return requiredAge;
     }
 
-    public boolean isProjectileOnly() {
-        return projectileOnly;
-    }
-
     public String getSmithKind() {
         return smithKind;
     }
@@ -174,8 +146,7 @@ public class JobObjective {
         return objectiveDisplayName;
     }
 
-    // --- Méthodes de vérification de la progression ---
-    // Ces méthodes seront appelées par JobProgressListener
+    // --- Une action du joueur compte-t-elle pour cet objectif ? ---
 
     public boolean checkBreakCondition(Material brokenMaterial, int age) {
         if (action != JobAction.BREAK) return false;
@@ -190,7 +161,7 @@ public class JobObjective {
 
     public boolean checkCraftCondition(ItemStack craftedItem) {
         if (action != JobAction.CRAFT) return false;
-        return materials.contains(craftedItem.getType()); // Simplifié, pourrait vérifier NBT plus tard
+        return materials.contains(craftedItem.getType());
     }
 
     public boolean checkFishCondition(Material fishedItemMaterial) {
@@ -215,27 +186,19 @@ public class JobObjective {
         return materials.contains(harvested);
     }
 
-    public boolean checkSmeltCondition(Material smeltedResultMaterial) { // Ou Material inputMaterial
+    public boolean checkSmeltCondition(Material smeltedResultMaterial) {
         if (action != JobAction.SMELT) return false;
-        return materials.contains(smeltedResultMaterial); // Suppose que 'materials' contient le résultat attendu
+        return materials.contains(smeltedResultMaterial);
     }
 
     public boolean checkBrewCondition(PotionType brewedPotionType) {
         if (action != JobAction.BREW) return false;
-        if (potionType == null) return true; // Si aucun type spécifique, n'importe quelle potion compte
         return brewedPotionType != null && brewedPotionType == requiredPotionType;
     }
 
     public boolean checkStripCondition(Material strippedMaterial) {
         if (action != JobAction.STRIP) return false;
-        // Le matériau après strip est généralement Material.STRIPPED_OAK_LOG, etc.
-        // On s'attend à ce que 'materials' dans la config contienne le *type de log original*.
-        // Le listener devra convertir le Material.STRIPPED_X_LOG en X_LOG pour la comparaison.
-        // Ou alors, on configure directement le STRIPPED_X_LOG.
-        // Pour l'instant, supposons que 'materials' contient le type de log *non-strippé*.
-        // La logique de correspondance sera dans le listener.
-        // Si 'materials' contient le log strippé :
-        return materials.contains(strippedMaterial);
+        return materials.contains(strippedMaterial); // la config nomme le bois écorcé : STRIPPED_OAK_LOG
     }
 
     @Override
@@ -283,11 +246,6 @@ public class JobObjective {
             return this;
         }
 
-        public Builder material(Material material) {
-            this.materials = Collections.singletonList(material);
-            return this;
-        }
-
         public Builder entityType(EntityType entityType) {
             this.entityType = entityType;
             return this;
@@ -297,11 +255,6 @@ public class JobObjective {
             this.potionType = potionType;
             this.potionExtended = extended;
             this.potionUpgraded = upgraded;
-            return this;
-        }
-
-        public Builder potionType(PotionType potionType) {
-            this.potionType = potionType;
             return this;
         }
 

@@ -18,7 +18,6 @@ public class JobTemplate {
 
     private final String id; // Identifiant unique du template (ex: bucheron_oak_wood_1)
     private final String displayName;
-    private final List<String> descriptionLore; // Sera utilisé pour le lore de l'item du job
     private final JobType jobType; // Le métier associé
     private final List<JobObjective> objectives;
     // Objectifs par identifiant, construits une fois : la progression les cherche à chaque action comptée
@@ -29,7 +28,7 @@ public class JobTemplate {
     private final int rewardJobPoints;
     private final List<String> rewardCommands;
     private final String rewardMessageOnComplete;
-    private final transient Sound rewardSoundOnComplete; // transient car Sound n'est pas directement sérialisable
+    private final Sound rewardSoundOnComplete;
     private final float rewardSoundVolume;
     private final float rewardSoundPitch;
 
@@ -41,7 +40,6 @@ public class JobTemplate {
     private JobTemplate(Builder builder) {
         this.id = builder.id;
         this.displayName = builder.displayName;
-        this.descriptionLore = builder.descriptionLore;
         this.jobType = builder.jobType;
         this.objectives = List.copyOf(builder.objectives); // Rendre la liste immuable
         Map<String, JobObjective> byId = new HashMap<>();
@@ -69,11 +67,6 @@ public class JobTemplate {
         return displayName;
     }
 
-    public List<String> getDescriptionLore() {
-        // Retourne une copie pour l'immutabilité si la liste originale l'est déjà pas
-        return new ArrayList<>(descriptionLore);
-    }
-
     public JobType getJobType() {
         return jobType;
     }
@@ -81,10 +74,6 @@ public class JobTemplate {
     public List<JobObjective> getObjectives() {
         // Liste déjà immuable (List.copyOf) : pas de copie, cette méthode est appelée à chaque casse de bloc
         return objectives;
-    }
-
-    public Optional<JobObjective> getObjectiveById(String objectiveId) {
-        return Optional.ofNullable(objective(objectiveId));
     }
 
     /** Objectif de cet identifiant, null s'il n'existe pas. */
@@ -129,16 +118,10 @@ public class JobTemplate {
         return Optional.ofNullable(requirement);
     }
 
-    // Méthode statique pour charger un JobTemplate depuis une ConfigurationSection
-    // Cette méthode sera appelée par JobManager
+    /** Quête de job_templates ; vide, avec la raison dans la console, si elle est mal écrite. */
     public static Optional<JobTemplate> fromConfig(SHJobs plugin, String id, ConfigurationSection section) {
         try {
             String displayName = section.getString("display_name", "Unnamed Job");
-            List<String> description = section.getStringList("description");
-            if (description.isEmpty() && section.contains("description")) { // Handle single line description
-                description.add(section.getString("description"));
-            }
-
             String jobTypeStr = section.getString("job_type");
             if (jobTypeStr == null) {
                 plugin.getLogger().warning("JobTemplate '" + id + "' is missing 'job_type'. Skipping.");
@@ -253,15 +236,10 @@ public class JobTemplate {
                 }
             }
 
-            if (objectives.isEmpty() && (objectivesSection != null && !objectivesSection.getKeys(false).isEmpty())) {
-                // S'il y avait une section objectives mais qu'aucun n'a pu être chargé.
-                plugin.getLogger().warning("JobTemplate '" + id + "' had an objectives section, but no valid objectives could be loaded. Skipping job template.");
-                return Optional.empty();
-            } else if (objectives.isEmpty()) {
+            if (objectives.isEmpty()) {
                 plugin.getLogger().warning("JobTemplate '" + id + "' has no valid objectives. Skipping job template.");
                 return Optional.empty();
             }
-
 
             // Récompenses
             ConfigurationSection rewardsSection = section.getConfigurationSection("rewards");
@@ -320,7 +298,6 @@ public class JobTemplate {
             }
 
             JobTemplate template = new JobTemplate.Builder(id, displayName, jobTypeOpt.get())
-                .descriptionLore(description)
                 .objectives(objectives)
                 .rewardJobExp(rewardExp)
                 .rewardJobPoints(rewardPoints)
@@ -344,7 +321,6 @@ public class JobTemplate {
         private final String id;
         private final String displayName;
         private final JobType jobType;
-        private List<String> descriptionLore = new ArrayList<>();
         private List<JobObjective> objectives = new ArrayList<>();
         private long rewardJobExp = 0;
         private int rewardJobPoints = 0;
@@ -362,20 +338,8 @@ public class JobTemplate {
             this.jobType = jobType;
         }
 
-        public Builder descriptionLore(List<String> descriptionLore) {
-            this.descriptionLore = descriptionLore != null ? new ArrayList<>(descriptionLore) : new ArrayList<>();
-            return this;
-        }
-
         public Builder objectives(List<JobObjective> objectives) {
             this.objectives = objectives != null ? new ArrayList<>(objectives) : new ArrayList<>();
-            return this;
-        }
-
-        public Builder addObjective(JobObjective objective) {
-            if (objective != null) {
-                this.objectives.add(objective);
-            }
             return this;
         }
 

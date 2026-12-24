@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Level;
 
 /**
  * « Où trouver » d'une quête (sources.yml) : une phrase par type d'objectif et ressource visée. Une ressource sans
@@ -23,20 +22,25 @@ public final class QuestSources {
     private final SHJobs plugin;
     private volatile YamlConfiguration config = new YamlConfiguration();
 
+    /** Premier chargement : un fichier illisible n'affiche aucune phrase. */
     public QuestSources(SHJobs plugin) {
         this.plugin = plugin;
-        load();
+        try {
+            config = read();
+        } catch (IOException | InvalidConfigurationException e) {
+            plugin.getLogger().severe(e.getMessage() + ". No source is shown under the quests until it is fixed (/shjobs reload).");
+        }
     }
 
-    public void load() {
-        try {
-            // Les lignes d'un fichier existant ne sont jamais complétées : une ligne retirée reste retirée
-            YamlConfiguration loaded = FichierConfig.charger(plugin, "sources.yml", "sources");
-            loaded.setDefaults(new YamlConfiguration());
-            config = loaded;
-        } catch (IOException | InvalidConfigurationException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not load sources.yml, the current one is kept.", e);
-        }
+    public YamlConfiguration read() throws IOException, InvalidConfigurationException {
+        // Les lignes d'un fichier existant ne sont jamais complétées : une ligne retirée reste retirée
+        YamlConfiguration read = FichierConfig.charger(plugin, "sources.yml", "sources");
+        read.setDefaults(new YamlConfiguration());
+        return read;
+    }
+
+    public void apply(YamlConfiguration read) {
+        config = read;
     }
 
     /** Phrases à montrer pour ces objectifs, dans leur ordre, chacune une seule fois. */

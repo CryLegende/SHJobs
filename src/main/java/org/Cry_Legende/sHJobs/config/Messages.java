@@ -8,14 +8,11 @@ import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.List;
-import java.util.logging.Level;
 
 public class Messages {
 
@@ -26,52 +23,40 @@ public class Messages {
         .character(LegacyComponentSerializer.SECTION_CHAR).hexColors().useUnusualXRepeatedCharacterHexFormat().build();
 
     private final SHJobs plugin;
-    private File messagesFile;
-    private FileConfiguration messagesConfig;
-    private boolean loaded = false;
-    private String prefix = "";
+    // Remplacés d'un coup au rechargement : lus aussi par les fils de région et PlaceholderAPI
+    private volatile YamlConfiguration messagesConfig;
+    private volatile String prefix = "";
     // Morceaux de la barre d'XP (jobs.exp_bar_*), mis en couleur une fois au chargement
     private volatile String[] progressBar = {"|", "§a", "§7", "§7§m--------------------"};
 
+    /** Premier chargement : un fichier illisible laisse les textes du jar. */
     public Messages(SHJobs plugin) {
         this.plugin = plugin;
-        setupMessagesFile();
-        loadMessages();
-    }
-
-    private void setupMessagesFile() {
-        if (!plugin.getDataFolder().exists()) {
-            plugin.getDataFolder().mkdirs();
-        }
-        messagesFile = new File(plugin.getDataFolder(), "messages.yml");
-        if (!messagesFile.exists()) {
-            plugin.getLogger().info("messages.yml not found, creating default...");
-            plugin.saveResource("messages.yml", false);
-        }
-    }
-
-    public void loadMessages() {
+        YamlConfiguration first;
         try {
-            // Les textes ajoutés au jar par une nouvelle version sont recopiés dans le fichier du serveur ; une clé
-            // encore absente prend le texte du jar
-            messagesConfig = FichierConfig.charger(plugin, "messages.yml");
-            loaded = true;
-            String filePrefix = messagesConfig.getString("plugin_prefix");
-            prefix = filePrefix != null ? filePrefix : "";
-            progressBar = new String[]{getRawMessage("jobs.exp_bar_symbol"), translate(getRawMessage("jobs.exp_bar_done")),
-                translate(getRawMessage("jobs.exp_bar_todo")), translate(getRawMessage("jobs.exp_bar_none"))};
-            plugin.getLogger().fine("messages.yml loaded successfully.");
+            first = read();
         } catch (IOException | InvalidConfigurationException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not load messages.yml!", e);
-            messagesConfig = new YamlConfiguration();
-            loaded = false;
-            prefix = "";
+            plugin.getLogger().severe(e.getMessage() + ". The texts of the jar apply until it is fixed (/shjobs reload).");
+            first = plugin.jarFile("messages.yml");
         }
+        apply(first);
+    }
+
+    /** messages.yml, créé depuis le jar s'il manque et complété par ses textes nouveaux. */
+    public YamlConfiguration read() throws IOException, InvalidConfigurationException {
+        return FichierConfig.charger(plugin, "messages.yml");
+    }
+
+    public void apply(YamlConfiguration read) {
+        messagesConfig = read;
+        prefix = getRawMessage("plugin_prefix");
+        progressBar = new String[]{getRawMessage("jobs.exp_bar_symbol"), translate(getRawMessage("jobs.exp_bar_done")),
+            translate(getRawMessage("jobs.exp_bar_todo")), translate(getRawMessage("jobs.exp_bar_none"))};
     }
 
     /** Texte brut d'un message : fichier du serveur, sinon texte du jar ; null si inconnu. */
     private String text(String path) {
-        return messagesConfig == null ? null : messagesConfig.getString(path);
+        return messagesConfig.getString(path);
     }
 
     /**
@@ -81,13 +66,6 @@ public class Messages {
     public String getRawMessage(String path) {
         String message = text(path);
         return message != null ? message : "";
-    }
-
-    public void reloadMessages() {
-        if (messagesFile == null) {
-            setupMessagesFile();
-        }
-        loadMessages();
     }
 
     public String getPrefix() {

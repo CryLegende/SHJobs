@@ -16,12 +16,12 @@ libraries:
 
 commands:
   jobs:
-    description: Opens the main jobs menu.
-    usage: /jobs
+    description: Ouvrir le menu des métiers (/jobs) ou la boutique (/jobs shop).
+    usage: /<command> [shop]
     permission: shjobs.use
   shjobs:
     description: Administration de SHJobs (sans droit d'administration, se comporte comme /jobs).
-    usage: /<command> <subcommand> [args...]
+    usage: /<command> <sous-commande>
     aliases: [shjobsadmin, sja]
 
 permissions:
