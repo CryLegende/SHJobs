@@ -23,6 +23,7 @@ import org.Cry_Legende.sHJobs.jobs.LeaderboardManager;
 import org.Cry_Legende.sHJobs.listeners.JobProgressListener;
 import org.Cry_Legende.sHJobs.listeners.PlacedBlockListener;
 import org.Cry_Legende.sHJobs.listeners.PlayerConnectionListener;
+import org.Cry_Legende.sHJobs.listeners.WorldEditBlockListener;
 import org.Cry_Legende.sHJobs.placeholders.SHJobsExpansion;
 import org.Cry_Legende.sHJobs.shop.DailyLimits;
 import org.Cry_Legende.sHJobs.shop.ShopManager;
@@ -141,6 +142,7 @@ public final class SHJobs extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PlayerConnectionListener(this), this);
         getServer().getPluginManager().registerEvents(new JobProgressListener(this), this);
         getServer().getPluginManager().registerEvents(new PlacedBlockListener(this), this);
+        new WorldEditBlockListener(this).register();
         getServer().getPluginManager().registerEvents(new InventoryListener(), this);
 
         this.expansion = new SHJobsExpansion(this);

@@ -10,6 +10,7 @@ softdepend:
   - SHSkins
   - WildStacker
   - ViaVersion
+  - SHWorldEditJoueur
 # Chargée par Paper dans le classloader du plugin : le serveur n'embarque pas HikariCP (pool de la base MySQL).
 libraries:
   - com.zaxxer:HikariCP:5.1.0

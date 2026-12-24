@@ -198,7 +198,8 @@ general:
     - PECHEUR
   # false : un bloc posé par un joueur ne compte pas quand il le recasse (bûche, pierre, pastèque…), seuls les blocs
   # venus du jeu comptent (arbre, générateur, culture). Concerne les objectifs BREAK sans required_age. La position
-  # des blocs posés est gardée dans les données du chunk (elle suit les pistons, survit aux redémarrages).
+  # des blocs posés est gardée dans les données du chunk (elle suit les pistons, survit aux redémarrages). Ceux de
+  # /place aussi, si settings.annoncer-blocs-poses vaut true dans le config.yml de SHWorldEditJoueur.
   placed_blocks_count: false
   # Métier de la semaine : les quêtes de ce métier rapportent plus de JobsPoints (le bonus de toutes les quêtes du
   # jour ne change pas). Il passe seul au suivant de la liste tous les 7 jours à l'heure de first_change, pareil pour

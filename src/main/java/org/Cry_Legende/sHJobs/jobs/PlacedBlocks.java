@@ -12,10 +12,14 @@ import org.bukkit.persistence.PersistentDataType;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BinaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * Blocs posés par un joueur, pour qu'une casse d'objectif BREAK ne compte que les blocs venus du jeu (arbre poussé,
@@ -38,6 +42,10 @@ public final class PlacedBlocks {
 
     private static final int[] NONE = new int[0];
 
+    /** Position d'un bloc dans son monde. */
+    public record Position(int x, int y, int z) {
+    }
+
     private final NamespacedKey key;
     // Monde -> clé du chunk -> marques triées (NONE pour un chunk sans marque)
     private final Map<UUID, Map<Long, int[]>> known = new ConcurrentHashMap<>();
@@ -45,7 +53,11 @@ public final class PlacedBlocks {
     private volatile boolean enabled = true;
 
     public PlacedBlocks(SHJobs plugin) {
-        this.key = new NamespacedKey(plugin, "placed");
+        this(new NamespacedKey(plugin, "placed"));
+    }
+
+    PlacedBlocks(NamespacedKey key) {
+        this.key = key;
     }
 
     /** Recalculé à chaque chargement des quêtes ({@code general.placed_blocks_count: false} active le suivi). */
@@ -71,8 +83,12 @@ public final class PlacedBlocks {
     }
 
     private static int pack(Block block) {
-        int y = block.getY() - block.getWorld().getMinHeight();
-        return (y << 8) | ((block.getX() & 15) << 4) | (block.getZ() & 15);
+        return pack(block.getY() - block.getWorld().getMinHeight(), block.getX(), block.getZ());
+    }
+
+    /** @param height hauteur au-dessus du bas du monde */
+    private static int pack(int height, int x, int z) {
+        return (height << 8) | ((x & 15) << 4) | (z & 15);
     }
 
     private static long chunkKey(int chunkX, int chunkZ) {
@@ -89,14 +105,18 @@ public final class PlacedBlocks {
         return marks == null ? NONE : marks;
     }
 
-    /** Écrit les marques dans le chunk et dans la copie. */
     private void store(Block block, PersistentDataContainer pdc, int[] marks) {
+        store(block.getWorld(), chunkKey(block.getX() >> 4, block.getZ() >> 4), pdc, marks);
+    }
+
+    /** Écrit les marques dans le chunk et dans la copie. */
+    private void store(World world, long chunk, PersistentDataContainer pdc, int[] marks) {
         if (marks.length == 0) {
             pdc.remove(key);
         } else {
             pdc.set(key, PersistentDataType.INTEGER_ARRAY, marks);
         }
-        chunksOf(block.getWorld()).put(chunkKey(block.getX() >> 4, block.getZ() >> 4), marks);
+        chunksOf(world).put(chunk, marks);
     }
 
     /** Retient le bloc comme posé par un joueur. */
@@ -146,6 +166,42 @@ public final class PlacedBlocks {
         System.arraycopy(current, index + 1, shrunk, index, current.length - index - 1);
         store(block, pdc, shrunk);
         return true;
+    }
+
+    /** Retient d'un coup des blocs posés par un joueur, comme {@link #mark} pour chacun (chunk plein : les plus bas d'abord). */
+    public void markAll(World world, List<Position> blocks) {
+        rewrite(world, blocks, (marks, added) -> IntStream.concat(Arrays.stream(marks),
+            Arrays.stream(added).filter(mark -> Arrays.binarySearch(marks, mark) < 0).limit(Math.max(0, MAX_PER_CHUNK - marks.length)))
+            .sorted().toArray());
+    }
+
+    /** Oublie d'un coup ces blocs, comme {@link #consume} pour chacun. */
+    public void consumeAll(World world, List<Position> blocks) {
+        rewrite(world, blocks, (marks, removed) ->
+            Arrays.stream(marks).filter(mark -> Arrays.binarySearch(removed, mark) < 0).toArray());
+    }
+
+    /**
+     * Chaque chunk est relu et réécrit une seule fois, quel que soit le nombre de ses blocs : un par un, chaque bloc
+     * recopierait toutes les marques de son chunk.
+     *
+     * @param change marques triées du chunk et positions triées à y ajouter ou à en retirer -> nouvelles marques triées
+     */
+    private void rewrite(World world, List<Position> blocks, BinaryOperator<int[]> change) {
+        int bottom = world.getMinHeight();
+        Map<Long, IntStream.Builder> byChunk = new HashMap<>();
+        for (Position block : blocks) {
+            byChunk.computeIfAbsent(chunkKey(block.x() >> 4, block.z() >> 4), chunk -> IntStream.builder())
+                .add(pack(block.y() - bottom, block.x(), block.z()));
+        }
+        byChunk.forEach((chunk, positions) -> {
+            PersistentDataContainer pdc = world.getChunkAt((int) (chunk >> 32), chunk.intValue()).getPersistentDataContainer();
+            int[] marks = stored(pdc);
+            int[] changed = change.apply(marks, positions.build().sorted().distinct().toArray());
+            if (changed.length != marks.length) {
+                store(world, chunk, pdc, changed);
+            }
+        });
     }
 
     /** Chunk déchargé : sa copie est oubliée (relue dans le chunk à son retour). */
