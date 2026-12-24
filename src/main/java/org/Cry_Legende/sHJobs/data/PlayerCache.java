@@ -137,7 +137,12 @@ public class PlayerCache {
     /** Charge un joueur qui se connecte, ou déjà connecté quand le plugin est chargé à chaud. */
     public void loadOnJoin(Player player) {
         UUID playerUUID = player.getUniqueId();
-        // Revenu tout de suite : ce qui reste en mémoire de sa session d'avant ne compte plus jusqu'à la relecture
+        // Revenu tout de suite : ce qui a changé depuis la copie de son départ est écrit avant la relecture, et sa session
+        // d'avant ne compte plus jusque-là
+        PlayerData previous = getLoadedData(playerUUID);
+        if (previous != null && previous.isDirty()) {
+            savePlayerData(playerUUID);
+        }
         loaded.remove(playerUUID);
         loadPlayerData(playerUUID).thenAccept(data -> {
             if (Bukkit.getPlayer(playerUUID) != player) {
