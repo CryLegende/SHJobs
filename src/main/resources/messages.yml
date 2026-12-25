@@ -221,6 +221,9 @@ shop:
   lore_sell_limit: "&8• &7Reventes aujourd'hui : &f%used%&7/&f%limit%"
   # %required_level% niveau demandé, %job_name% métier.
   lore_status_level_required: "&cNiveau %required_level% %job_name% &crequis."
+  # Achat fermé jusqu'à demain : limite de l'article, ou plafond du jour (%limit%).
+  lore_status_article_limit: "&cLimite du jour atteinte, revenez demain."
+  lore_status_day_limit: "&cVos %limit% achats du jour sont faits, revenez demain."
   sell_successful: "&7&l« &a&lSH &8&l» &7Vous avez vendu &a%item_name% &7pour &a%points% points&7!"
   sell_all_successful: "&7&l« &a&lSH &8&l» &7Vous avez vendu &a%amount%x %item_name% &7pour &a%points% points&7!"
   not_sellable: "&7&l« &c&lSH &8&l» &7Cet article n'est pas vendable."

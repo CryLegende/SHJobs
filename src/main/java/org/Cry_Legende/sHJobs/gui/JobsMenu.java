@@ -12,6 +12,8 @@ import org.Cry_Legende.sHJobs.jobs.NextLevel;
 import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
+import org.Cry_Legende.socle.NomsJeu;
+import org.Cry_Legende.socle.Voile;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -184,12 +186,23 @@ public class JobsMenu extends CustomMenuHolder {
             for (String line : itemConfig.getStringList("completed_lore_add")) {
                 itemBuilder.addLoreLine(plugin.getMenuManager().applyPlaceholders(line, player, globalPlaceholders));
             }
-            if (itemConfig.getBoolean("completed_glowing", true)) {
-                itemBuilder.setGlowing(true);
-            }
+            return completed(player, itemBuilder.build(), itemConfig);
         }
 
         return itemBuilder.build();
+    }
+
+    /**
+     * Quête ou métier finis pour aujourd'hui : l'icône se voile de blanc, plus rien à y faire. Le reflet d'enchantement, lui, ne dit
+     * qu'une chose dans ce menu : le métier de la semaine.
+     */
+    private ItemStack completed(Player player, ItemStack icon, ConfigurationSection itemConfig) {
+        if (!itemConfig.getBoolean("completed_veil", true)) {
+            return icon;
+        }
+        String fallback = itemConfig.getString("completed_veil_fallback", "LIME_DYE");
+        return Voile.poser(player, icon, NomsJeu.materiau(fallback, plugin.getLogger(),
+            "menus.yml " + itemConfig.getCurrentPath() + ".completed_veil_fallback"));
     }
 
     private void addObjectives(List<String> lore, Player player, DailyJob quest, String lineFormat, Map<String, String> placeholders) {
@@ -265,7 +278,7 @@ public class JobsMenu extends CustomMenuHolder {
             lore.removeLast();
         }
         addLevelLines(lore, player, playerData, type, quests, placeholders);
-        // Métier de la semaine : étoile devant le nom, reflet sur l'icône, ligne et points multipliés
+        // Métier de la semaine : étoile devant le nom, reflet sur l'icône tant qu'il reste une quête, ligne et points multipliés
         FeaturedJob featured = plugin.getJobManager().getFeaturedJob();
         Instant now = Instant.now();
         boolean isFeatured = featured.at(now) == type;
@@ -338,9 +351,10 @@ public class JobsMenu extends CustomMenuHolder {
             addLines(lore, player, questLines("footer_no_change"), placeholders);
         }
         itemBuilder.setLore(lore);
-        if (isFeatured || (allDone && itemConfig.getBoolean("completed_glowing", true))) {
-            itemBuilder.setGlowing(true);
+        if (allDone) {
+            return completed(player, itemBuilder.build(), itemConfig);
         }
+        itemBuilder.setGlowing(isFeatured);
         return itemBuilder.build();
     }
 

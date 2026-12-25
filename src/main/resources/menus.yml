@@ -9,6 +9,9 @@
 #                          fichier l'emporte.
 #   material, name, lore   nom et description (codes &, placeholders acceptés).
 #   glowing                reflet d'enchantement. custom_model_data : numéro du modèle de texture.
+#   completed_veil         quêtes du jour finies : l'icône se voile de blanc, comme une perle de l'End qui se recharge.
+#                          completed_veil_fallback : l'objet montré à la place aux joueurs dont le jeu ne dessine pas ce
+#                          voile (Bedrock, avant la 1.21.2).
 #   skull_owner_name       pour PLAYER_HEAD : un pseudo, %player_name% pour le joueur. skull_texture : une texture.
 #   actions.click          actions au clic ; actions.left, right, shift_left, shift_right passent avant pour ce clic :
 #                          [openmenu] main_jobs_menu ou shop_menu, [command] (lancée par le joueur), [consolecommand],
@@ -165,7 +168,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -194,7 +198,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -223,7 +228,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -252,7 +258,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -281,7 +288,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -310,7 +318,8 @@ menus:
           - "&8 • &e+%job_exp_reward% XP de métier"
           - "&8 • &6+%job_points_reward% JobsPoints"
         completed_name_format: "&a&l✔ %job_name% (Terminé)"
-        completed_glowing: true
+        completed_veil: true
+        completed_veil_fallback: "LIME_DYE"
         completed_lore_add:
           - ""
           - "&8&l« &aVous avez déjà terminé ce job aujourd'hui. &8&l»"
@@ -704,6 +713,9 @@ menus:
   shop_job_menu:
     title: "&8&lBoutique &8| %job_type_name%"
     size: 54
+    # Un article que le joueur ne peut ni acheter (niveau trop bas, limite du jour atteinte) ni revendre se voile de blanc. Des
+    # points qui manquent ne le voilent pas : il les économise.
+    closed_veil: true
     article_slots:
       - 19
       - 20

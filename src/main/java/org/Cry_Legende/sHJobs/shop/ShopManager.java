@@ -27,7 +27,9 @@ public class ShopManager {
     public enum PurchaseStatus {
         CAN_PURCHASE,
         NOT_ENOUGH_POINTS,
-        LEVEL_TOO_LOW
+        LEVEL_TOO_LOW,
+        ARTICLE_LIMIT_REACHED,
+        DAY_LIMIT_REACHED
     }
 
     public ShopManager(SHJobs plugin) {
@@ -59,12 +61,35 @@ public class ShopManager {
     }
 
     /** Ce qui empêche ce joueur d'acheter l'article, pour l'affichage du menu ; les limites du jour ont leurs propres lignes. */
-    public PurchaseStatus getPurchaseStatus(PlayerData playerData, ShopItem item) {
-        if (playerData.getJobPoints() < item.getCost()) {
-            return PurchaseStatus.NOT_ENOUGH_POINTS;
+    /** Ce qui empêche d'acheter cet article, du plus durable au plus passager : le niveau, les limites du jour, puis les points. */
+    public PurchaseStatus getPurchaseStatus(Player player, PlayerData playerData, ShopItem item) {
+        if (item.getRequiredJobType().filter(job -> playerData.getLevel(job) < item.getRequiredJobLevel()).isPresent()) {
+            return PurchaseStatus.LEVEL_TOO_LOW;
         }
-        return item.getRequiredJobType().filter(job -> playerData.getLevel(job) < item.getRequiredJobLevel()).isPresent()
-            ? PurchaseStatus.LEVEL_TOO_LOW : PurchaseStatus.CAN_PURCHASE;
+        if (plugin.getDailyLimits().remaining(player.getUniqueId(), item, DailyLimits.Kind.BOUGHT) <= 0) {
+            return PurchaseStatus.ARTICLE_LIMIT_REACHED;
+        }
+        if (dayLeft(player, DailyLimits.Kind.BOUGHT, "general.max_purchases_per_day") <= 0) {
+            return PurchaseStatus.DAY_LIMIT_REACHED;
+        }
+        return playerData.getJobPoints() < item.getCost() ? PurchaseStatus.NOT_ENOUGH_POINTS : PurchaseStatus.CAN_PURCHASE;
+    }
+
+    /**
+     * Aucun clic ne donnerait rien sur cet article : achat fermé par le niveau ou les limites du jour, et rien à revendre. Des
+     * points qui manquent ne le ferment pas, le joueur les économise.
+     */
+    public boolean isClosed(Player player, PlayerData playerData, ShopItem item) {
+        PurchaseStatus status = getPurchaseStatus(player, playerData, item);
+        if (status == PurchaseStatus.CAN_PURCHASE || status == PurchaseStatus.NOT_ENOUGH_POINTS) {
+            return false;
+        }
+        if (!item.isSellable() || plugin.getDailyLimits().remaining(player.getUniqueId(), item, DailyLimits.Kind.SOLD) <= 0
+            || dayLeft(player, DailyLimits.Kind.SOLD, "general.max_sales_per_day") <= 0) {
+            return true;
+        }
+        ItemStack reference = plugin.getCustomItemManager().getItem(item.getSellItemId()).orElse(null);
+        return reference == null || countMatching(player, reference) < Math.max(1, reference.getAmount());
     }
 
     /** Achat de {@code requested} exemplaires, ramenés à ce que permettent les limites du jour et les points du joueur. */
@@ -75,7 +100,7 @@ public class ShopManager {
             refuse(player, "common.player_data_load_error_menu");
             return;
         }
-        if (getPurchaseStatus(playerData, item) == PurchaseStatus.LEVEL_TOO_LOW) {
+        if (getPurchaseStatus(player, playerData, item) == PurchaseStatus.LEVEL_TOO_LOW) {
             refuse(player, "shop.level_too_low",
                 "%required_level%", String.valueOf(item.getRequiredJobLevel()),
                 "%job_name%", item.getRequiredJobType().map(JobType::getDisplayName).orElse(""));

@@ -3,6 +3,7 @@ package org.Cry_Legende.sHJobs.gui;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.Cry_Legende.socle.NomsJeu;
+import org.Cry_Legende.socle.Voile;
 import org.Cry_Legende.sHJobs.SHJobs;
 import org.Cry_Legende.sHJobs.data.PlayerData;
 import org.Cry_Legende.sHJobs.jobs.JobType;
@@ -77,6 +78,7 @@ public class MenuManager {
             plugin.getMessages().sendPlayerMessage(player, "menu.population_error", "%menu%", menuName);
             return;
         }
+        Voile.montrer(player);
         player.openInventory(menu.getInventory());
     }
 

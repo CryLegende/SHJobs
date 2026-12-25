@@ -8,6 +8,7 @@ import org.Cry_Legende.sHJobs.shop.ShopItem;
 import org.Cry_Legende.sHJobs.shop.ShopManager;
 import org.Cry_Legende.sHJobs.utils.ItemBuilder;
 import org.Cry_Legende.sHJobs.utils.TimeUtil;
+import org.Cry_Legende.socle.Voile;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -217,9 +218,12 @@ public class ShopMenu extends CustomMenuHolder {
                 .replace("%limit%", String.valueOf(shopItem.getSellLimitPerDay())));
         }
         // Achat impossible : la raison, séparée du reste par une ligne vide
-        String refusal = switch (plugin.getShopManager().getPurchaseStatus(playerData, shopItem)) {
+        String refusal = switch (plugin.getShopManager().getPurchaseStatus(player, playerData, shopItem)) {
             case CAN_PURCHASE -> null;
             case NOT_ENOUGH_POINTS -> plugin.getMessages().getMessage("shop.lore_status_not_enough_points", false);
+            case ARTICLE_LIMIT_REACHED -> plugin.getMessages().getMessage("shop.lore_status_article_limit", false);
+            case DAY_LIMIT_REACHED -> plugin.getMessages().getMessage("shop.lore_status_day_limit", false)
+                .replace("%limit%", String.valueOf(plugin.getConfigManager().getRawConfig().getInt("general.max_purchases_per_day")));
             case LEVEL_TOO_LOW -> plugin.getMessages().getMessage("shop.lore_status_level_required", false)
                 .replace("%required_level%", String.valueOf(shopItem.getRequiredJobLevel()))
                 .replace("%job_name%", shopItem.getRequiredJobType().map(JobType::getDisplayName).orElse(""));
@@ -234,6 +238,11 @@ public class ShopMenu extends CustomMenuHolder {
 
         if (shopItem.getCustomModelData() != 0) {
             itemBuilder.setCustomModelData(shopItem.getCustomModelData());
+        }
+        // Rien à acheter ni à revendre aujourd'hui : l'article se voile, la raison reste écrite
+        ConfigurationSection page = plugin.getMenuConfig().getMenuConfiguration("shop_job_menu");
+        if (page != null && page.getBoolean("closed_veil", true) && plugin.getShopManager().isClosed(player, playerData, shopItem)) {
+            return Voile.poser(player, itemBuilder.build(), null);
         }
         return itemBuilder.build();
     }

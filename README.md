@@ -49,7 +49,8 @@ Utilisé sur : **Opale**.
 
 - Sous le titre de chaque métier, `/jobs` dit le niveau, le nombre de quêtes avant le suivant et ce que débloque le prochain niveau qui débloque quelque chose (articles de la boutique, quêtes complètes, palier, récompense de palier). Textes et `unlocks_shown` dans `main_jobs_menu.quest_item` de `menus.yml`.
 - La quête en cours dit où trouver sa ressource : une phrase par type d'objectif et ressource dans `sources.yml`. Ce fichier n'est jamais complété tout seul.
-- Métier de la semaine (`general.featured_job`) : ses quêtes rapportent `points_multiplier` fois plus de JobsPoints (le bonus des quêtes du jour ne change pas). Il passe seul au suivant de `order` tous les 7 jours à l'heure de `first_change` (heure de `timezone`), pareil pour tous. Étoile et ligne dans `/jobs`, `%shjobs_featured_job%` pour le reste.
+- Métier de la semaine (`general.featured_job`) : ses quêtes rapportent `points_multiplier` fois plus de JobsPoints (le bonus des quêtes du jour ne change pas). Il passe seul au suivant de `order` tous les 7 jours à l'heure de `first_change` (heure de `timezone`), pareil pour tous. Étoile, reflet et ligne dans `/jobs`, `%shjobs_featured_job%` pour le reste.
+- Un métier fini pour aujourd'hui se voile de blanc (`completed_veil` de `menus.yml`), comme un article de la boutique que le joueur ne peut ni acheter ni revendre (`closed_veil`). Le reflet ne dit plus qu'une chose : le métier de la semaine.
 
 ## Niveaux de métier
 
