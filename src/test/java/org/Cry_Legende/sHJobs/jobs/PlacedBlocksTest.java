@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Un gros lot de blocs (/place, /cut) donne les mêmes marques que les mêmes blocs posés et cassés un par un. */
+/** Un gros lot de blocs (une zone au BuildStick) donne les mêmes marques que les mêmes blocs posés et cassés un par un. */
 class PlacedBlocksTest {
 
     /** Monde dont seules les données de chunk existent ; les écritures sont comptées. */

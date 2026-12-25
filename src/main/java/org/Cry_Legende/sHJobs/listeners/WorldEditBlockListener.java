@@ -23,11 +23,11 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Blocs que SHWorldEditJoueur pose et retire d'un coup, sans événement du jeu : ceux de /place sont retenus par
- * {@link PlacedBlocks} comme des blocs posés à la main, ceux de /cut, d'un remplacement ou de [Défaire] sont oubliés.
+ * Blocs que SHWorldEditJoueur pose et retire d'un coup, sans événement du jeu : ceux qu'un BuildStick pose sont retenus par
+ * {@link PlacedBlocks} comme des blocs posés à la main, ceux qu'il enlève, remplace ou défait sont oubliés.
  * <p>
  * SHWorldEditJoueur est facultatif et ses événements sont lus par leur nom : sans lui, ou avec une version qui ne les a
- * pas, rien n'est écouté. Il n'annonce les blocs de /place que si {@code settings.annoncer-blocs-poses} vaut true chez lui.
+ * pas, rien n'est écouté. Il n'annonce les blocs posés que si {@code settings.annoncer-blocs-poses} vaut true chez lui.
  */
 public class WorldEditBlockListener implements Listener {
 
