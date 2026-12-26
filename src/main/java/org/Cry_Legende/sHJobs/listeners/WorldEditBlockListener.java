@@ -20,7 +20,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 
 /**
  * Blocs que SHWorldEditJoueur pose et retire d'un coup, sans événement du jeu : ceux qu'un BuildStick pose sont retenus par
@@ -46,8 +46,8 @@ public class WorldEditBlockListener implements Listener {
         Plugin worldEdit = plugin.getServer().getPluginManager().getPlugin(PLUGIN);
         if (worldEdit != null && worldEdit.isEnabled()) {
             PlacedBlocks placed = plugin.getJobManager().getPlacedBlocks();
-            listen(worldEdit, "PlayerPlaceBlocksEvent", "PlacedBlock", placed::markAll);
-            listen(worldEdit, "PlayerCutBlocksEvent", "CutBlock", placed::consumeAll);
+            listen(worldEdit, "PlayerPlaceBlocksEvent", "PlacedBlock", placed::marking);
+            listen(worldEdit, "PlayerCutBlocksEvent", "CutBlock", placed::forgetting);
         }
     }
 
@@ -59,8 +59,11 @@ public class WorldEditBlockListener implements Listener {
         }
     }
 
-    /** Transmet à {@code change} les blocs suivis de chaque événement {@code name}. */
-    private void listen(Plugin worldEdit, String name, String block, BiConsumer<World, List<Position>> change) {
+    /**
+     * Transmet à {@code change} les blocs suivis de chaque événement {@code name}. Une zone s'annonce hors du fil du serveur : on y trie ses blocs, et
+     * seule l'écriture dans les chunks attend le tick suivant.
+     */
+    private void listen(Plugin worldEdit, String name, String block, BiFunction<World, List<Position>, Runnable> change) {
         PlacedBlocks placed = plugin.getJobManager().getPlacedBlocks();
         ClassLoader loader = worldEdit.getClass().getClassLoader();
         try {
@@ -82,7 +85,15 @@ public class WorldEditBlockListener implements Listener {
                             tracked.add(new Position((int) x.invoke(changed), (int) y.invoke(changed), (int) z.invoke(changed)));
                         }
                     }
-                    change.accept((World) getWorld.invoke(event), tracked);
+                    if (tracked.isEmpty()) {
+                        return;
+                    }
+                    Runnable write = change.apply((World) getWorld.invoke(event), tracked);
+                    if (!event.isAsynchronous()) {
+                        write.run();
+                    } else if (plugin.isEnabled()) {
+                        plugin.getServer().getScheduler().runTask(plugin, write);
+                    }
                 } catch (Throwable e) {
                     throw new EventException(e);
                 }

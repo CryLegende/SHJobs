@@ -82,10 +82,10 @@ class PlacedBlocksTest {
             }
             if (round % 2 == 0) {
                 blocks.forEach(at -> one.placed.mark(one.block(at)));
-                all.placed.markAll(all.world, blocks);
+                all.placed.marking(all.world, blocks).run();
             } else {
                 blocks.forEach(at -> one.placed.consume(one.block(at)));
-                all.placed.consumeAll(all.world, blocks);
+                all.placed.forgetting(all.world, blocks).run();
             }
             assertSameMarks(one, all);
         }
@@ -97,10 +97,10 @@ class PlacedBlocksTest {
         Position low = new Position(-1, -64, -17);
         Position high = new Position(15, 319, 16);
         assertFalse(fake.placed.consume(fake.block(low)), "la copie du chunk est déjà lue");
-        fake.placed.markAll(fake.world, List.of(low, high));
+        fake.placed.marking(fake.world, List.of(low, high)).run();
         assertTrue(fake.placed.consume(fake.block(low)));
         assertFalse(fake.placed.consume(fake.block(low)));
-        fake.placed.consumeAll(fake.world, List.of(low, high));
+        fake.placed.forgetting(fake.world, List.of(low, high)).run();
         assertFalse(fake.placed.consume(fake.block(high)));
         assertTrue(fake.chunks.isEmpty());
     }
@@ -113,11 +113,11 @@ class PlacedBlocksTest {
             column.add(new Position(i & 15, (i >> 8) - 64, (i >> 4) & 15));
         }
         Collections.shuffle(column, new Random(5));
-        fake.placed.markAll(fake.world, column);
+        fake.placed.marking(fake.world, column).run();
         assertEquals(32_768, fake.chunks.get("0,0").length);
-        fake.placed.markAll(fake.world, column);
+        fake.placed.marking(fake.world, column).run();
         assertEquals(1, fake.writes, "un chunk plein n'est pas réécrit");
-        fake.placed.consumeAll(fake.world, column);
+        fake.placed.forgetting(fake.world, column).run();
         assertTrue(fake.chunks.isEmpty());
         assertEquals(2, fake.writes);
     }

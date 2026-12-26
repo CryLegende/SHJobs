@@ -168,40 +168,81 @@ public final class PlacedBlocks {
         return true;
     }
 
-    /** Retient d'un coup des blocs posés par un joueur, comme {@link #mark} pour chacun (chunk plein : les plus bas d'abord). */
-    public void markAll(World world, List<Position> blocks) {
-        rewrite(world, blocks, (marks, added) -> IntStream.concat(Arrays.stream(marks),
-            Arrays.stream(added).filter(mark -> Arrays.binarySearch(marks, mark) < 0).limit(Math.max(0, MAX_PER_CHUNK - marks.length)))
-            .sorted().toArray());
+    /**
+     * Retient d'un coup des blocs posés par un joueur, comme {@link #mark} pour chacun (chunk plein : les plus bas d'abord).
+     *
+     * @return ce qu'il reste à faire sur le fil du serveur : écrire dans les chunks
+     */
+    public Runnable marking(World world, List<Position> blocks) {
+        return rewriting(world, blocks, PlacedBlocks::union);
     }
 
-    /** Oublie d'un coup ces blocs, comme {@link #consume} pour chacun. */
-    public void consumeAll(World world, List<Position> blocks) {
-        rewrite(world, blocks, (marks, removed) ->
-            Arrays.stream(marks).filter(mark -> Arrays.binarySearch(removed, mark) < 0).toArray());
+    /**
+     * Oublie d'un coup ces blocs, comme {@link #consume} pour chacun.
+     *
+     * @return ce qu'il reste à faire sur le fil du serveur : écrire dans les chunks
+     */
+    public Runnable forgetting(World world, List<Position> blocks) {
+        return rewriting(world, blocks, PlacedBlocks::minus);
     }
 
     /**
      * Chaque chunk est relu et réécrit une seule fois, quel que soit le nombre de ses blocs : un par un, chaque bloc
-     * recopierait toutes les marques de son chunk.
+     * recopierait toutes les marques de son chunk. Le tri se fait ici, sur n'importe quel fil.
      *
      * @param change marques triées du chunk et positions triées à y ajouter ou à en retirer -> nouvelles marques triées
      */
-    private void rewrite(World world, List<Position> blocks, BinaryOperator<int[]> change) {
+    private Runnable rewriting(World world, List<Position> blocks, BinaryOperator<int[]> change) {
         int bottom = world.getMinHeight();
         Map<Long, IntStream.Builder> byChunk = new HashMap<>();
         for (Position block : blocks) {
             byChunk.computeIfAbsent(chunkKey(block.x() >> 4, block.z() >> 4), chunk -> IntStream.builder())
                 .add(pack(block.y() - bottom, block.x(), block.z()));
         }
-        byChunk.forEach((chunk, positions) -> {
+        Map<Long, int[]> sorted = new HashMap<>();
+        byChunk.forEach((chunk, positions) -> sorted.put(chunk, positions.build().sorted().distinct().toArray()));
+        return () -> sorted.forEach((chunk, positions) -> {
             PersistentDataContainer pdc = world.getChunkAt((int) (chunk >> 32), chunk.intValue()).getPersistentDataContainer();
             int[] marks = stored(pdc);
-            int[] changed = change.apply(marks, positions.build().sorted().distinct().toArray());
+            int[] changed = change.apply(marks, positions);
             if (changed.length != marks.length) {
                 store(world, chunk, pdc, changed);
             }
         });
+    }
+
+    /** Les deux listes triées en une seule, sans doublon, tant que le chunk a de la place. */
+    private static int[] union(int[] marks, int[] added) {
+        int room = Math.max(0, MAX_PER_CHUNK - marks.length);
+        int[] all = new int[marks.length + Math.min(room, added.length)];
+        int i = 0, j = 0, n = 0;
+        while (i < marks.length || j < added.length && room > 0) {
+            if (i == marks.length || j < added.length && room > 0 && added[j] < marks[i]) {
+                all[n++] = added[j++];
+                room--;
+                continue;
+            }
+            if (j < added.length && added[j] == marks[i]) {
+                j++;
+            }
+            all[n++] = marks[i++];
+        }
+        return n == all.length ? all : Arrays.copyOf(all, n);
+    }
+
+    /** La première liste triée sans ce que contient la seconde. */
+    private static int[] minus(int[] marks, int[] removed) {
+        int[] left = new int[marks.length];
+        int j = 0, n = 0;
+        for (int mark : marks) {
+            while (j < removed.length && removed[j] < mark) {
+                j++;
+            }
+            if (j == removed.length || removed[j] != mark) {
+                left[n++] = mark;
+            }
+        }
+        return Arrays.copyOf(left, n);
     }
 
     /** Chunk déchargé : sa copie est oubliée (relue dans le chunk à son retour). */
