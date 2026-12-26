@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -35,7 +36,7 @@ class PlacedBlocksTest {
         final World world = fake(World.class, Map.of(
             "getUID", (self, args) -> new UUID(1, 2),
             "getMinHeight", (self, args) -> -64,
-            "getChunkAt", (self, args) -> chunk(args[0] + "," + args[1])));
+            "getChunkAtAsync", (self, args) -> CompletableFuture.completedFuture(chunk(args[0] + "," + args[1]))));
 
         private Chunk chunk(String at) {
             PersistentDataContainer data = fake(PersistentDataContainer.class, Map.of(

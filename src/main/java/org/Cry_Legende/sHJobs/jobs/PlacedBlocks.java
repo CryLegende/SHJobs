@@ -201,14 +201,15 @@ public final class PlacedBlocks {
         }
         Map<Long, int[]> sorted = new HashMap<>();
         byChunk.forEach((chunk, positions) -> sorted.put(chunk, positions.build().sorted().distinct().toArray()));
-        return () -> sorted.forEach((chunk, positions) -> {
-            PersistentDataContainer pdc = world.getChunkAt((int) (chunk >> 32), chunk.intValue()).getPersistentDataContainer();
+        // Chargé, comme presque toujours, le chunk répond tout de suite ; sinon il se charge sans retenir le serveur
+        return () -> sorted.forEach((chunk, positions) -> world.getChunkAtAsync((int) (chunk >> 32), chunk.intValue()).thenAccept(at -> {
+            PersistentDataContainer pdc = at.getPersistentDataContainer();
             int[] marks = stored(pdc);
             int[] changed = change.apply(marks, positions);
             if (changed.length != marks.length) {
                 store(world, chunk, pdc, changed);
             }
-        });
+        }));
     }
 
     /** Les deux listes triées en une seule, sans doublon, tant que le chunk a de la place. */
